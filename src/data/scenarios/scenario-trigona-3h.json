@@ -36,7 +36,7 @@
 
   "summary": "A domain Administrator credential logged into an internet-exposed RDP host (no brute force), and 2h49m later Trigona was encrypting the whole network over SMB. Every step rode valid admin creds and built-in tooling, so each signal alone reads as legitimate administration. The incident is only defensible by chaining the steps on one identity within a 3h window. This is the cleanest possible proof that fidelity lives in correlation, not in any single query.",
 
-  "techniques": ["T1078","T1133","T1059.001","T1059.003","T1021.001","T1018","T1069.002","T1033","T1135","T1083","T1562.001","T1112","T1567.002","T1570","T1105","T1547.001","T1486"],
+  "techniques": ["T1078","T1133","T1059.001","T1059.003","T1021.001","T1018","T1069.002","T1033","T1135","T1083","T1685","T1112","T1567.002","T1570","T1105","T1547.001","T1486"],
 
   "steps": [
     {
@@ -101,8 +101,8 @@
     {
       "order": 4,
       "relTime": "T0 +~20-40m",
-      "tactic": "Defense Evasion",
-      "technique": { "id": "T1562.001", "name": "Impair Defenses: Disable or Modify Tools", "secondary": [{ "id": "T1112", "name": "Modify Registry" }] },
+      "tactic": "Defense Impairment",
+      "technique": { "id": "T1685", "name": "Disable or Modify Tools", "secondary": [{ "id": "T1112", "name": "Modify Registry" }] },
       "whatHappened": "On each host, Defender was disabled via manual commands (the dropped DefenderOFF.bat was NOT executed): taskkill /F /IM MSASCuiL.exe; powershell Set-MpPreference -DisableRealtimeMonitoring $true; plus a series of REG ADD statements setting DisableAntiSpyware and disabling real-time protection. Same treatment applied to beachhead, both file servers, and the backup server.",
       "detection": {
         "tables": ["DeviceProcessEvents", "DeviceRegistryEvents"],
