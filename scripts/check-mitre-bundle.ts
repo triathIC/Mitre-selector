@@ -11,6 +11,8 @@
  *   - every KQL mapping's technique_id (and additional_technique_ids)
  *     resolves to an active, non-revoked attack-pattern in v19
  *   - data/kql_mappings.json mirrors public/data/kql_mappings.json
+ *   - every scenario in src/data/scenarios/ only names active techniques
+ *     (flat list, kill-chain steps, secondary techniques) and active tactics
  *
  * No external test framework — uses node:assert. Run via `npm run test:bundle`.
  * If the raw bundle is missing locally, the script tells the user to run
@@ -18,7 +20,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { strict as assert } from "node:assert";
@@ -30,6 +32,7 @@ interface StixExternalRef {
 
 interface StixObject {
   type: string;
+  name?: string;
   revoked?: boolean;
   x_mitre_deprecated?: boolean;
   x_mitre_shortname?: string;
@@ -45,6 +48,17 @@ interface KqlMapping {
 
 interface StixBundle {
   objects?: StixObject[];
+}
+
+interface ScenarioTechniqueRef {
+  id: string;
+  secondary?: ScenarioTechniqueRef[];
+}
+
+interface ScenarioFile {
+  id: string;
+  techniques: string[];
+  steps: { order: number; tactic: string; technique: ScenarioTechniqueRef }[];
 }
 
 interface Manifest {
@@ -164,9 +178,51 @@ assert.deepEqual(
 assert.deepEqual(
   missingTechniques,
   [],
-  `mappings reference techniques that are not active in v19: ${missingTechniques.join("; ")}`,
+  `mappings reference techniques that are not active in ${manifest.mitreAttackVersion}: ${missingTechniques.join("; ")}`,
+);
+
+// --- Scenario consistency vs. pinned bundle -----------------------------------
+
+const scenariosDir = resolve(root, "src/data/scenarios");
+const scenarioFiles = readdirSync(scenariosDir)
+  .filter((f) => f.endsWith(".json"))
+  .sort();
+const activeTacticNames = new Set(
+  activeTactics
+    .map((t) => t.name)
+    .filter((n): n is string => typeof n === "string"),
+);
+
+const scenarioViolations: string[] = [];
+for (const file of scenarioFiles) {
+  const scenario = JSON.parse(
+    readFileSync(resolve(scenariosDir, file), "utf8"),
+  ) as ScenarioFile;
+  for (const id of scenario.techniques) {
+    if (!activeAttackPatterns.has(id)) {
+      scenarioViolations.push(`${scenario.id} techniques → ${id}`);
+    }
+  }
+  for (const step of scenario.steps) {
+    const where = `${scenario.id} step ${String(step.order)}`;
+    if (!activeTacticNames.has(step.tactic)) {
+      scenarioViolations.push(`${where} tactic → ${step.tactic}`);
+    }
+    const refs = [step.technique, ...(step.technique.secondary ?? [])];
+    for (const ref of refs) {
+      if (!activeAttackPatterns.has(ref.id)) {
+        scenarioViolations.push(`${where} → ${ref.id}`);
+      }
+    }
+  }
+}
+
+assert.deepEqual(
+  scenarioViolations,
+  [],
+  `scenarios reference techniques or tactics that are not active in ${manifest.mitreAttackVersion}: ${scenarioViolations.join("; ")}`,
 );
 
 console.log(
-  `OK — STIX bundle ${manifest.mitreAttackVersion} matches manifest (${String(activeTactics.length)} active tactics); ${String(mappings.length)} KQL mappings consistent with v19.`,
+  `OK — STIX bundle ${manifest.mitreAttackVersion} matches manifest (${String(activeTactics.length)} active tactics); ${String(mappings.length)} KQL mappings and ${String(scenarioFiles.length)} scenarios consistent with ${manifest.mitreAttackVersion}.`,
 );
