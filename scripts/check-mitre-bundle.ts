@@ -44,6 +44,7 @@ interface KqlMapping {
   technique_id: string;
   additional_technique_ids?: string[];
   tags: string[];
+  kql: string;
 }
 
 interface StixBundle {
@@ -179,6 +180,24 @@ assert.deepEqual(
   missingTechniques,
   [],
   `mappings reference techniques that are not active in ${manifest.mitreAttackVersion}: ${missingTechniques.join("; ")}`,
+);
+
+// --- KQL operator guard ------------------------------------------------------
+// KQL has `has_any`, `has_all`, `in` and `in~` for lists, but no list form of
+// endswith/startswith/contains. A query using one of these does not parse.
+const UNKNOWN_KQL_OPERATORS =
+  /\b(endswith_any|startswith_any|contains_any|hasprefix_any|hassuffix_any|endswith_all|startswith_all|contains_all)\b/;
+const operatorViolations: string[] = [];
+for (const mapping of mappings) {
+  const match = UNKNOWN_KQL_OPERATORS.exec(mapping.kql);
+  if (match) {
+    operatorViolations.push(`${mapping.mapping_id} → ${match[0]}`);
+  }
+}
+assert.deepEqual(
+  operatorViolations,
+  [],
+  `mappings use operators that do not exist in KQL: ${operatorViolations.join("; ")}`,
 );
 
 // --- Scenario consistency vs. pinned bundle -----------------------------------
