@@ -125,8 +125,8 @@
     "query_type": "detection",
     "severity": "high",
     "title": "Successful Sign-in from Anonymizer or Tor Exit Node",
-    "description": "Detects successful Azure AD sign-ins originating from known anonymizer networks or flagged as anonymous by Entra ID risk engine. Threat actors frequently use VPNs and Tor to access compromised accounts.",
-    "kql": "SigninLogs\n| where TimeGenerated > ago(1d)\n| where ResultType == 0\n| where RiskState == \"atRisk\" or NetworkLocationDetails has \"anonymizer\" or IPAddress has_any (\"tor\", \"vpn\")\n| project TimeGenerated, UserPrincipalName, IPAddress, Location, AppDisplayName, RiskLevelDuringSignIn, ConditionalAccessStatus\n| sort by TimeGenerated desc",
+    "description": "Detects successful Microsoft Entra ID sign-ins that ID Protection flagged as coming from an anonymous IP address (Tor, anonymizing VPN or proxy). Threat actors frequently hide behind anonymizers when they use compromised accounts.",
+    "kql": "SigninLogs\n| where TimeGenerated > ago(1d)\n| where ResultType == \"0\"\n| where RiskEventTypes_V2 has_any (\"anonymizedIPAddress\", \"riskyIPAddress\")\n| project TimeGenerated, UserPrincipalName, IPAddress, Location, AppDisplayName, RiskEventTypes_V2, RiskLevelDuringSignIn, RiskState, ConditionalAccessStatus\n| sort by TimeGenerated desc",
     "tags": [
       "valid-accounts",
       "azure-ad",
@@ -137,12 +137,13 @@
     "author": "triathIC",
     "references": [
       "https://attack.mitre.org/techniques/T1078/",
-      "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/reference-sign-ins-error-codes"
+      "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/signinlogs",
+      "https://learn.microsoft.com/en-us/entra/id-protection/concept-identity-protection-risks"
     ],
-    "last_tested": "2025-03-01",
-    "version": 1,
+    "last_tested": "2026-12-06",
+    "version": 2,
     "confidence": "testing",
-    "tuning_notes": "Supplement with a custom watchlist of known Tor exit node IPs for more precise matching. The RiskState field depends on Entra ID P2 licensing."
+    "tuning_notes": "`anonymizedIPAddress` is a real-time detection that is available without Entra ID P2; `riskyIPAddress` (activity from anonymous IP address) is calculated offline and needs Entra ID P2 plus Defender for Cloud Apps. Without P2, `RiskLevelDuringSignIn` shows `hidden`. Offline detections are written after the sign-in, so keep at least a 1d lookback. Non-interactive sign-ins live in `AADNonInteractiveUserSignInLogs`; union it if token replay matters. Expect hits from users on commercial VPN services; exclude accepted egress ranges via named locations rather than by user. Static review 2026-12-06 against the Microsoft Learn schema and operator reference; this version has not been run against a tenant."
   },
   {
     "mapping_id": "KQL-T1078-002",
@@ -150,14 +151,13 @@
     "product": "Microsoft Sentinel",
     "data_connector": "Microsoft Entra ID",
     "log_sources": [
-      "SigninLogs",
-      "AADSignInEventsBeta"
+      "SigninLogs"
     ],
     "query_type": "hunting",
     "severity": "medium",
     "title": "Sign-ins from Multiple Countries Within Short Window",
     "description": "Hunts for user accounts that successfully authenticated from two or more distinct countries within a 4-hour window. This impossible-travel pattern indicates credential compromise or shared account abuse.",
-    "kql": "SigninLogs\n| where TimeGenerated > ago(7d)\n| where ResultType == 0\n| extend Country = tostring(LocationDetails.countryOrRegion)\n| where isnotempty(Country)\n| summarize Countries = dcount(Country), CountryList = make_set(Country), SignInCount = count() by UserPrincipalName, bin(TimeGenerated, 4h)\n| where Countries >= 2\n| sort by Countries desc",
+    "kql": "SigninLogs\n| where TimeGenerated > ago(7d)\n| where ResultType == \"0\"\n| extend Country = tostring(LocationDetails.countryOrRegion)\n| where isnotempty(Country)\n| summarize Countries = dcount(Country), CountryList = make_set(Country), SignInCount = count() by UserPrincipalName, bin(TimeGenerated, 4h)\n| where Countries >= 2\n| sort by Countries desc",
     "tags": [
       "valid-accounts",
       "impossible-travel",
@@ -169,10 +169,10 @@
       "https://attack.mitre.org/techniques/T1078/",
       "https://learn.microsoft.com/en-us/entra/identity/monitoring-health/concept-sign-ins"
     ],
-    "last_tested": "2025-03-01",
-    "version": 1,
+    "last_tested": "2026-12-06",
+    "version": 2,
     "confidence": "testing",
-    "tuning_notes": "Exclude known traveling executives and VPN egress countries. Adjust the bin window (4h) based on organizational travel patterns."
+    "tuning_notes": "Exclude known traveling executives and VPN egress countries. Adjust the bin window (4h) based on organizational travel patterns. The bins are fixed, so two sign-ins that straddle a bin boundary are missed; shorten the lookback and overlap the bins if that matters. `ResultType` is a string column. Static review 2026-12-06 against the Microsoft Learn schema and operator reference; this version has not been run against a tenant."
   },
   {
     "mapping_id": "KQL-T1110-001",
@@ -419,8 +419,8 @@
     "query_type": "detection",
     "severity": "critical",
     "title": "Mass File Encryption Detected — Ransomware Pattern",
-    "description": "Detects rapid file rename operations appending known ransomware extensions or a single process renaming more than 50 files within 1 minute. This is a high-confidence indicator of active ransomware encryption and requires immediate response.",
-    "kql": "DeviceFileEvents\n| where Timestamp > ago(1d)\n| where ActionType == \"FileRenamed\"\n| where FileName endswith_any (\".encrypted\", \".locked\", \".crypt\", \".enc\", \".ransom\", \".zzz\", \".locky\", \".cerber\", \".zepto\", \".thor\")\n| summarize RenamedCount = count(), FilesSample = make_set(FileName, 10) by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(Timestamp, 1m)\n| where RenamedCount >= 50\n| sort by RenamedCount desc",
+    "description": "Detects a single process that renames at least 50 files within one minute, or at least 5 files to a known ransomware extension within one minute. Mass renames are a strong indicator of active ransomware encryption and require immediate response.",
+    "kql": "let RansomExtensions = dynamic([\".encrypted\", \".locked\", \".crypt\", \".enc\", \".ransom\", \".zzz\", \".locky\", \".cerber\", \".zepto\", \".thor\"]);\nDeviceFileEvents\n| where Timestamp > ago(1d)\n| where ActionType == \"FileRenamed\"\n| extend NewExtension = tolower(extract(@\"(\\.[^.\\\\/]+)$\", 1, FileName))\n| summarize RenamedCount = count(), KnownExtensionCount = countif(NewExtension in (RansomExtensions)), Extensions = make_set(NewExtension, 10), FilesSample = make_set(FileName, 10) by DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(Timestamp, 1m)\n| where RenamedCount >= 50 or KnownExtensionCount >= 5\n| sort by RenamedCount desc",
     "tags": [
       "impact",
       "ransomware",
@@ -432,10 +432,10 @@
       "https://attack.mitre.org/techniques/T1486/",
       "https://learn.microsoft.com/en-us/defender-endpoint/advanced-hunting-devicefileevents-table"
     ],
-    "last_tested": "2025-03-01",
-    "version": 1,
+    "last_tested": "2026-12-06",
+    "version": 2,
     "confidence": "testing",
-    "tuning_notes": "Extend the endswith_any list with ransomware extensions relevant to current threat landscape. Legitimate encryption tools (7zip, BitLocker) should be excluded by InitiatingProcessFileName."
+    "tuning_notes": "The extension list ages quickly: current ransomware mostly uses random or per-victim extensions, so the volume condition carries the detection and the list only lowers the threshold for known families. Expect hits from bulk rename tools, sync and backup agents, build tooling and archive utilities; exclude them by `InitiatingProcessFileName` together with a signer or path check, never by file name alone. Raise the threshold on file servers and build hosts. Static review 2026-12-06 against the Microsoft Learn schema and operator reference; this version has not been run against a tenant."
   },
   {
     "mapping_id": "KQL-T1486-002",
@@ -463,7 +463,8 @@
     ],
     "last_tested": "2025-03-01",
     "version": 1,
-    "confidence": "experimental"
+    "confidence": "experimental",
+    "tuning_notes": "Thirty days over `DeviceFileEvents` is expensive; start with 7d on large estates. Installers, software deployment, backup, sync and indexing services dominate the first results: baseline per device role and exclude by `InitiatingProcessFileName` with a signer or path check. Treat hits as hunting leads, not alerts."
   },
   {
     "mapping_id": "KQL-T1547.001-001",
@@ -1393,7 +1394,7 @@
     "severity": "medium",
     "title": "ISO or IMG Disk Image File Created from External Source",
     "description": "Detects creation of ISO, IMG, or VHD files on endpoints. These container formats bypass Mark-of-the-Web protections since files extracted from mounted images do not inherit the MOTW flag, allowing malware to execute without SmartScreen warnings.",
-    "kql": "DeviceFileEvents\n| where Timestamp > ago(1d)\n| where ActionType == \"FileCreated\"\n| where FileName endswith_any (\".iso\", \".img\", \".vhd\", \".vhdx\")\n| where FolderPath has_any (\"\\\\Downloads\\\\\", \"\\\\Temp\\\\\", \"\\\\Desktop\\\\\", \"\\\\AppData\\\\\")\n| project Timestamp, DeviceName, FileName, FolderPath, InitiatingProcessFileName, InitiatingProcessAccountName, SHA256\n| sort by Timestamp desc",
+    "kql": "DeviceFileEvents\n| where Timestamp > ago(1d)\n| where ActionType == \"FileCreated\"\n| where FileName endswith \".iso\" or FileName endswith \".img\" or FileName endswith \".vhd\" or FileName endswith \".vhdx\"\n| where FolderPath has_any (\"\\\\Downloads\\\\\", \"\\\\Temp\\\\\", \"\\\\Desktop\\\\\", \"\\\\AppData\\\\\")\n| project Timestamp, DeviceName, FileName, FolderPath, InitiatingProcessFileName, InitiatingProcessAccountName, SHA256\n| sort by Timestamp desc",
     "tags": [
       "defense-impairment",
       "mark-of-the-web",
@@ -1407,10 +1408,10 @@
       "https://github.com/Bert-JanP/Hunting-Queries-Detection-Rules/blob/main/Defender%20For%20Endpoint/RareISOFile.md",
       "https://redcanary.com/blog/iso-files/"
     ],
-    "last_tested": "2025-03-01",
-    "version": 1,
+    "last_tested": "2026-12-06",
+    "version": 2,
     "confidence": "testing",
-    "tuning_notes": "Developers and IT staff may download legitimate ISO images. Cross-reference with email attachment logs and filter known Linux distribution or software ISO hashes."
+    "tuning_notes": "Developers and IT staff may download legitimate ISO images. Cross-reference with email attachment logs and filter known Linux distribution or software ISO hashes. Static review 2026-12-06 against the Microsoft Learn schema and operator reference; this version has not been run against a tenant."
   },
   {
     "mapping_id": "KQL-T1134-001",
