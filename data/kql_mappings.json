@@ -2868,5 +2868,36 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "Thresholds (50 hosts, 20 ports, 50% failed) are starting values. FP: vulnerability scanners, inventory, monitoring and software distribution scan the same way from a few known devices and service accounts; exclude them by DeviceName or InitiatingProcessAccountName. Browsers and backup agents reach many addresses but rarely fail. The ActionType values ConnectionFailed and ConnectionAttempt are not listed on Microsoft Learn; confirm them in the in-portal schema reference. Kept separate from KQL-T1018-001, which counts SMB sessions. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1070-001",
+    "technique_id": "T1070",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "USN Journal or Prefetch Deleted from the Command Line",
+    "description": "Detects two commands that are rare in normal operation: deleting the NTFS change journal with fsutil and deleting Prefetch files from a shell. Both artefacts show which programs ran and which files were touched, and intruders remove them shortly before or after encryption. Clearing Windows event logs is covered under T1685.005 and deliberately left out here.",
+    "kql": "DeviceProcessEvents\n| where Timestamp > ago(1d)\n| where (FileName =~ \"fsutil.exe\" and ProcessCommandLine has_all (\"usn\", \"deletejournal\"))\n    or (FileName in~ (\"cmd.exe\", \"powershell.exe\", \"pwsh.exe\")\n        and ProcessCommandLine has \"Prefetch\"\n        and ProcessCommandLine has_any (\"del\", \"erase\", \"Remove-Item\"))\n| project Timestamp, DeviceId, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, ReportId\n| sort by Timestamp desc",
+    "tags": [
+      "stealth",
+      "indicator-removal",
+      "usn-journal",
+      "prefetch",
+      "anti-forensics",
+      "windows"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1070/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table"
+    ],
+    "last_tested": "2026-12-07",
+    "version": 1,
+    "confidence": "testing",
+    "tuning_notes": "FP: disk maintenance tools and backup software setup occasionally delete the USN journal; some clean-up and imaging scripts delete Prefetch files. Both run under known service accounts or from software distribution; exclude them by InitiatingProcessFileName. The rule covers these two traces only: file deletion (T1070.004), command history (T1070.003) and timestamps (T1070.006) are separate techniques. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
