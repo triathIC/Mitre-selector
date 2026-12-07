@@ -2960,5 +2960,39 @@
     "version": 1,
     "confidence": "testing",
     "tuning_notes": "Deploy on servers first, file servers above all: on workstations users also pack with a password. FP: backup scripts, software distribution and business applications that pack exports with a password run at fixed times under service accounts; exclude them by AccountName or InitiatingProcessFileName. The ProcessVersionInfoProductName values for 7-Zip and WinRAR are not verified against an event. Archiving with built-in tools (tar, Compress-Archive) and the switch -p without a value (interactive prompt) are not covered. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1651-001",
+    "technique_id": "T1651",
+    "product": "Microsoft Sentinel",
+    "data_connector": "Azure Activity",
+    "log_sources": [
+      "AzureActivity"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "Azure VM Run Command Started by a First-Time Caller",
+    "description": "Detects every start of Run Command on an Azure virtual machine or scale set instance by a caller that started none in the preceding 30 days. With stolen credentials of an application or account an intruder executes scripts on virtual machines through the management plane, without signing in to them and without RDP or SSH. The activity log shows that a command was started and by whom, not what the script did.",
+    "kql": "let lookback = 1d;\nlet baseline = 30d;\nlet operations = dynamic([\n    \"Microsoft.Compute/virtualMachines/runCommand/action\",\n    \"Microsoft.Compute/virtualMachines/runCommands/write\",\n    \"Microsoft.Compute/virtualMachineScaleSets/virtualMachines/runCommand/action\",\n    \"Microsoft.Compute/virtualMachineScaleSets/virtualMachines/runCommands/write\"\n]);\nlet known =\n    AzureActivity\n    | where TimeGenerated between (ago(baseline) .. ago(lookback))\n    | where OperationNameValue in~ (operations)\n    | distinct Caller;\nAzureActivity\n| where TimeGenerated > ago(lookback)\n| where OperationNameValue in~ (operations)\n| join kind=leftanti known on Caller\n| summarize\n    FirstSeen = min(TimeGenerated),\n    LastSeen = max(TimeGenerated),\n    Statuses = make_set(ActivityStatusValue, 10),\n    Machines = dcount(_ResourceId),\n    MachineList = make_set(_ResourceId, 20)\n    by Caller, CallerIpAddress, SubscriptionId, OperationNameValue\n| sort by LastSeen desc",
+    "tags": [
+      "execution",
+      "cloud",
+      "azure",
+      "run-command",
+      "virtual-machine",
+      "baseline"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1651/",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/",
+      "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/azureactivity",
+      "https://learn.microsoft.com/en-us/azure/virtual-machines/windows/run-command",
+      "https://learn.microsoft.com/en-us/azure/virtual-machines/windows/run-command-managed"
+    ],
+    "last_tested": "2026-12-07",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Requires the Azure Activity connector for every subscription in scope. FP: operations teams use Run Command for troubleshooting, automation uses it for provisioning and patching; recurring callers drop out through the baseline after their first appearance, known automation can be excluded by Caller. The operation virtualMachineScaleSets/virtualMachines/runCommand/action was not found on the Microsoft Learn pages read; the other three are documented there. VM extensions, runbooks and Kudu are not covered. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
