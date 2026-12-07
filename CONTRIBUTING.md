@@ -26,6 +26,7 @@ KQL detection and hunting queries are the core of this project. Contributions we
 | `DeviceProcessEvents`, `DeviceNetworkEvents`, `DeviceFileEvents`, `DeviceRegistryEvents` | Microsoft Defender for Endpoint |
 | `SigninLogs`, `AuditLogs`, `AADSignInEventsBeta` | Microsoft Entra ID |
 | `SecurityEvent` | Windows Security Events via AMA |
+| `CommonSecurityLog` | Common Event Format (CEF) via AMA |
 | `EmailEvents`, `EmailAttachmentInfo` | Microsoft Defender for Office 365 |
 
 ## Mapping ID convention
