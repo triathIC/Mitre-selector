@@ -2837,5 +2837,36 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "FP: AV migrations and legitimate IT maintenance touch these controls. The tell is the SEQUENCE (toggles -> exclusion -> service stop) on one host in minutes, ideally right after an AppData-resident process appeared. FN: the in-memory AMSI patch never hits a command line, so this catches the PowerShell/sc.exe legs, not the patch."
+  },
+  {
+    "mapping_id": "KQL-T1046-001",
+    "technique_id": "T1046",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceNetworkEvents"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "Internal Port or Host Sweep from a Single Process",
+    "description": "Detects a process that reaches many internal addresses or many ports within ten minutes while most of its connection attempts fail. After initial access an intruder maps reachable services this way, either looking for one service across the network or taking inventory of a single target. The rule works at the source device, so it also sees sweeps against systems that carry no sensor.",
+    "kql": "let lookback = 1d;\nlet window = 10m;\nlet minHosts = 50;\nlet minPorts = 20;\nDeviceNetworkEvents\n| where Timestamp > ago(lookback)\n| where RemoteIPType == \"Private\"\n| where ActionType in (\"ConnectionSuccess\", \"ConnectionFailed\", \"ConnectionAttempt\")\n| where isnotempty(InitiatingProcessFileName)\n| summarize\n    Hosts = dcount(RemoteIP),\n    Ports = dcount(RemotePort),\n    Failed = countif(ActionType == \"ConnectionFailed\"),\n    Connections = count(),\n    SamplePorts = make_set(RemotePort, 25)\n    by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(Timestamp, window)\n| where Hosts >= minHosts or Ports >= minPorts\n| extend FailedShare = round(todouble(Failed) / Connections, 2)\n| where FailedShare >= 0.5\n| project Timestamp, DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, Hosts, Ports, FailedShare, SamplePorts\n| sort by Timestamp desc",
+    "tags": [
+      "discovery",
+      "network-scan",
+      "port-scan",
+      "reconnaissance",
+      "windows"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1046/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-best-practices"
+    ],
+    "last_tested": "2026-12-07",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Thresholds (50 hosts, 20 ports, 50% failed) are starting values. FP: vulnerability scanners, inventory, monitoring and software distribution scan the same way from a few known devices and service accounts; exclude them by DeviceName or InitiatingProcessAccountName. Browsers and backup agents reach many addresses but rarely fail. The ActionType values ConnectionFailed and ConnectionAttempt are not listed on Microsoft Learn; confirm them in the in-portal schema reference. Kept separate from KQL-T1018-001, which counts SMB sessions. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
