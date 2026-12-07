@@ -2929,5 +2929,36 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "FP: administrators and developers working from a new device for the first time, automation after a rollout (configuration management, backup, monitoring) and SFTP file transfer. Exclude known jump hosts and service accounts by DeviceName or InitiatingProcessAccountName. SSH on ports other than 22 is not covered, and the logon on the target is not visible in this table. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1560.001-001",
+    "technique_id": "T1560.001",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "7-Zip or WinRAR Creating a Password-Protected or Split Archive",
+    "description": "Detects 7-Zip or WinRAR invocations that create an archive and either set a password or cut the archive into volumes of fixed size. Intruders pack collected data this way before exfiltration so the content cannot be inspected in transit and the transfer stays inconspicuous. The product name from the version information also catches renamed binaries.",
+    "kql": "DeviceProcessEvents\n| where Timestamp > ago(1d)\n| where FileName in~ (\"7z.exe\", \"7za.exe\", \"7zr.exe\", \"rar.exe\", \"winrar.exe\")\n    or ProcessVersionInfoProductName has_any (\"7-Zip\", \"WinRAR\")\n| where ProcessCommandLine matches regex @\"(?i)\\s+a\\s+\"\n| where ProcessCommandLine matches regex @\"(?i)\\s-h?p\\S+\"\n    or ProcessCommandLine matches regex @\"(?i)\\s-v\\d+[kmg]\"\n| project Timestamp, DeviceId, DeviceName, AccountName, FileName, ProcessVersionInfoProductName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, ReportId\n| sort by Timestamp desc",
+    "tags": [
+      "collection",
+      "archive",
+      "7zip",
+      "winrar",
+      "data-staging",
+      "windows"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1560/001/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table"
+    ],
+    "last_tested": "2026-12-07",
+    "version": 1,
+    "confidence": "testing",
+    "tuning_notes": "Deploy on servers first, file servers above all: on workstations users also pack with a password. FP: backup scripts, software distribution and business applications that pack exports with a password run at fixed times under service accounts; exclude them by AccountName or InitiatingProcessFileName. The ProcessVersionInfoProductName values for 7-Zip and WinRAR are not verified against an event. Archiving with built-in tools (tar, Compress-Archive) and the switch -p without a value (interactive prompt) are not covered. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
