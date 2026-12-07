@@ -2340,32 +2340,33 @@
   {
     "mapping_id": "KQL-T1048-001",
     "technique_id": "T1048",
-    "product": "Defender XDR",
-    "data_connector": "Microsoft Defender for Endpoint",
+    "product": "Microsoft Sentinel",
+    "data_connector": "Common Event Format (CEF) via AMA",
     "log_sources": [
-      "DeviceNetworkEvents"
+      "CommonSecurityLog"
     ],
     "query_type": "detection",
     "severity": "high",
-    "title": "Large Outbound Data Transfer to Uncommon External IP",
-    "description": "Detects processes transferring more than 100MB of data to a single external IP within 1 hour. Large outbound transfers to non-CDN IPs may indicate data exfiltration via alternative protocols or direct file upload to attacker infrastructure.",
-    "kql": "DeviceNetworkEvents\n| where Timestamp > ago(1d)\n| where ActionType == \"ConnectionSuccess\"\n| where RemoteIPType == \"Public\"\n| where RemotePort !in (80, 443)\n| summarize TotalBytesSent = sum(SentBytes), ConnectionCount = count() by DeviceName, RemoteIP, RemotePort, InitiatingProcessFileName, bin(Timestamp, 1h)\n| where TotalBytesSent > 104857600\n| extend TotalMBSent = round(TotalBytesSent / 1048576.0, 2)\n| project Timestamp, DeviceName, InitiatingProcessFileName, RemoteIP, RemotePort, TotalMBSent, ConnectionCount\n| sort by TotalMBSent desc",
+    "title": "Large Outbound Data Transfer to External IP over Non-Web Port",
+    "description": "Detects an internal host sending more than 100 MB to a single public IP address on a port other than 80 or 443 within one hour, based on the byte counters that firewalls and proxies report in CEF. Large outbound transfers over non-web ports may indicate exfiltration over an alternative protocol such as FTP, SSH or a custom channel. The query needs a network device that logs sessions with sent bytes; endpoint telemetry does not carry byte counts.",
+    "kql": "CommonSecurityLog\n| where TimeGenerated > ago(1d)\n| where ipv4_is_private(SourceIP)\n| where not(ipv4_is_private(DestinationIP))\n| where DestinationPort !in (80, 443)\n| where SentBytes > 0\n| summarize TotalBytesSent = sum(SentBytes), SessionCount = count() by SourceIP, DestinationIP, DestinationPort, DeviceVendor, DeviceProduct, bin(TimeGenerated, 1h)\n| where TotalBytesSent > 104857600\n| extend TotalMBSent = round(TotalBytesSent / 1048576.0, 2)\n| project TimeGenerated, SourceIP, DestinationIP, DestinationPort, DeviceVendor, DeviceProduct, TotalMBSent, SessionCount\n| sort by TotalMBSent desc",
     "tags": [
       "exfiltration",
       "data-transfer",
       "alternative-protocol",
       "network",
-      "large-upload"
+      "large-upload",
+      "firewall"
     ],
-    "author": "Microsoft (adapted)",
+    "author": "triathIC",
     "references": [
       "https://attack.mitre.org/techniques/T1048/",
-      "https://github.com/Azure/Azure-Sentinel/tree/master/Hunting%20Queries"
+      "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/commonsecuritylog"
     ],
-    "last_tested": "2025-03-01",
-    "version": 1,
+    "last_tested": "2026-12-07",
+    "version": 2,
     "confidence": "experimental",
-    "tuning_notes": "Backup to cloud, software updates, and video conferencing generate large outbound traffic. Exclude known backup destination IPs and common application ports."
+    "tuning_notes": "Static review only, not run against live data. SentBytes is filled by the device: check that your firewall or proxy maps sent bytes to the CEF field `out` and logs at session end, otherwise the sum stays empty. Long sessions are counted in the hour in which they end. Backup to cloud, replication and VPN tunnels send large volumes; exclude known destination addresses and adjust the 100 MB threshold to your baseline. Destinations that are not IPv4 addresses are not evaluated."
   },
   {
     "mapping_id": "KQL-T1190-002",
