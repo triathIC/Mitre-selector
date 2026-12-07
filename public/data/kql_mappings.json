@@ -2899,5 +2899,35 @@
     "version": 1,
     "confidence": "testing",
     "tuning_notes": "FP: disk maintenance tools and backup software setup occasionally delete the USN journal; some clean-up and imaging scripts delete Prefetch files. Both run under known service accounts or from software distribution; exclude them by InitiatingProcessFileName. The rule covers these two traces only: file deletion (T1070.004), command history (T1070.003) and timestamps (T1070.006) are separate techniques. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1021.004-002",
+    "technique_id": "T1021.004",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceNetworkEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "First-Time Internal SSH from a Device and Account",
+    "description": "Finds successful connections to port 22 on internal addresses where the combination of device and account opened no SSH connection in the preceding 14 days. Intruders use SSH with stolen credentials to reach hypervisors, Linux servers and appliances that run no endpoint sensor, so the source device is the only place where the movement shows. Devices and accounts that use SSH daily drop out through the baseline.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet known =\n    DeviceNetworkEvents\n    | where Timestamp between (ago(baseline) .. ago(lookback))\n    | where RemotePort == 22 and RemoteIPType == \"Private\" and ActionType == \"ConnectionSuccess\"\n    | distinct DeviceId, InitiatingProcessAccountName;\nDeviceNetworkEvents\n| where Timestamp > ago(lookback)\n| where RemotePort == 22 and RemoteIPType == \"Private\" and ActionType == \"ConnectionSuccess\"\n| join kind=leftanti known on DeviceId, InitiatingProcessAccountName\n| summarize\n    Targets = dcount(RemoteIP),\n    TargetList = make_set(RemoteIP, 20),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by DeviceId, DeviceName, InitiatingProcessAccountName, InitiatingProcessFileName, InitiatingProcessCommandLine\n| sort by Targets desc",
+    "tags": [
+      "lateral-movement",
+      "ssh",
+      "remote-services",
+      "baseline",
+      "hypervisor"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1021/004/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table"
+    ],
+    "last_tested": "2026-12-07",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "FP: administrators and developers working from a new device for the first time, automation after a rollout (configuration management, backup, monitoring) and SFTP file transfer. Exclude known jump hosts and service accounts by DeviceName or InitiatingProcessAccountName. SSH on ports other than 22 is not covered, and the logon on the target is not visible in this table. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
