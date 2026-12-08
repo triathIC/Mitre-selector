@@ -9,6 +9,12 @@ sections below mirror the commit history.
 
 ### Added
 
+- **Five more KQL mappings for techniques that had none** in `public/data/kql_mappings.json` (mirrored to `data/kql_mappings.json`). None is promoted to `production`; each carries a tuning note stating that it was reviewed statically against the Microsoft Learn schema and operator reference and not run against a tenant.
+  - `KQL-T1567.002-001` (T1567.002 Exfiltration to Cloud Storage): first connection of a device and non-browser process to a file storage or transfer service in 14 days. `DeviceNetworkEvents`, detection, `experimental`.
+  - `KQL-T1074-001` (T1074 Data Staged): a process creating 100 or more documents within ten minutes in ProgramData, Users\Public, PerfLogs, Windows\Temp and similar directories. `DeviceFileEvents`, detection, `experimental`.
+  - `KQL-T1036.005-001` (T1036.005 Match Legitimate Resource Name or Location): a process with a Windows system process name that does not start from System32, SysWOW64 or WinSxS. `DeviceProcessEvents`, detection, `testing`.
+  - `KQL-T1570-001` (T1570 Lateral Tool Transfer): the same executable or script arriving over SMB from one source on three or more devices within a day. `DeviceFileEvents`, detection, `experimental`.
+  - `KQL-T1087.004-001` (T1087.004 Cloud Account): an identity reading 100 or more directory entries over Microsoft Graph within ten minutes without having done so in the preceding 14 days. `MicrosoftGraphActivityLogs`, detection, `experimental`.
 - **Five KQL mappings for techniques that had none** in `public/data/kql_mappings.json` (mirrored to `data/kql_mappings.json`). None is promoted to `production`; each carries a tuning note stating that it was reviewed statically against the Microsoft Learn schema and operator reference and not run against a tenant.
   - `KQL-T1046-001` (T1046 Network Service Discovery): a process that reaches many internal hosts or ports within ten minutes while most attempts fail. `DeviceNetworkEvents`, detection, `experimental`.
   - `KQL-T1070-001` (T1070 Indicator Removal): USN journal deleted with `fsutil` or Prefetch files deleted from a shell. `DeviceProcessEvents`, detection, `testing`.

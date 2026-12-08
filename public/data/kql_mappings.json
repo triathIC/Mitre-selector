@@ -2995,5 +2995,159 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "Requires the Azure Activity connector for every subscription in scope. FP: operations teams use Run Command for troubleshooting, automation uses it for provisioning and patching; recurring callers drop out through the baseline after their first appearance, known automation can be excluded by Caller. The operation virtualMachineScaleSets/virtualMachines/runCommand/action was not found on the Microsoft Learn pages read; the other three are documented there. VM extensions, runbooks and Kudu are not covered. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1567.002-001",
+    "technique_id": "T1567.002",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceNetworkEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "First-Time Connection to Cloud Storage from a Non-Browser Process",
+    "description": "Detects successful connections to file storage and transfer services from a process that is not a browser, where the combination of device and process had no such connection in the preceding 14 days. Intruders upload collected data with a command-line tool or the provider's client, often from a server that never talked to such a service before; over HTTPS to a well-known provider the traffic does not stand out at the perimeter. The table carries no byte counts, so the rule shows that a connection was made and with what, not how much data left.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet storage = dynamic([\"mega.nz\", \"mega.co.nz\", \"mega.io\", \"backblazeb2.com\", \"wasabisys.com\", \"pcloud.com\", \"put.io\", \"dropboxapi.com\", \"gofile.io\", \"transfer.sh\"]);\nlet browsers = dynamic([\"chrome.exe\", \"msedge.exe\", \"firefox.exe\", \"brave.exe\", \"opera.exe\", \"iexplore.exe\"]);\nlet known =\n    DeviceNetworkEvents\n    | where Timestamp between (ago(baseline) .. ago(lookback))\n    | where ActionType == \"ConnectionSuccess\" and RemoteIPType == \"Public\"\n    | where RemoteUrl has_any (storage)\n    | distinct DeviceId, InitiatingProcessFileName;\nDeviceNetworkEvents\n| where Timestamp > ago(lookback)\n| where ActionType == \"ConnectionSuccess\" and RemoteIPType == \"Public\"\n| where RemoteUrl has_any (storage)\n| where InitiatingProcessFileName !in~ (browsers)\n| join kind=leftanti known on DeviceId, InitiatingProcessFileName\n| summarize\n    Connections = count(),\n    Urls = make_set(RemoteUrl, 20),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessVersionInfoOriginalFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName\n| sort by Connections desc",
+    "tags": [
+      "exfiltration",
+      "cloud-storage",
+      "web-service",
+      "baseline",
+      "network"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1567/002/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table",
+      "https://learn.microsoft.com/en-us/defender-endpoint/investigate-behind-proxy"
+    ],
+    "last_tested": "2026-12-08",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The list of services is a starting value and needs maintenance; storage services that are sanctioned in your organisation are deliberately not on it and need a rule of their own. FP: users setting up a storage client for the first time and backup software that writes to one of these services; both appear once per device and then drop out through the baseline. On servers every hit deserves a question, so start there. RemoteUrl is not filled for every connection, and without a name the rule sees nothing. Renamed tools show in InitiatingProcessVersionInfoOriginalFileName, which the query returns but does not evaluate. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1074-001",
+    "technique_id": "T1074",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceFileEvents"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "Bulk Document Creation in a World-Writable Staging Directory",
+    "description": "Detects a process that creates 100 or more documents within ten minutes in a directory that is not meant for working data, such as ProgramData, Users\\Public, PerfLogs or Windows\\Temp. Before exfiltration an intruder gathers files from shares and profiles in such a place, then archives and uploads them. Only file types that hold working data are counted, so programs that write logs or their own files there drop out.",
+    "kql": "let lookback = 1d;\nlet window = 10m;\nlet minFiles = 100;\nlet workData = dynamic([\"doc\", \"docx\", \"xls\", \"xlsx\", \"ppt\", \"pptx\", \"pdf\", \"csv\", \"dwg\", \"dxf\", \"stp\", \"step\", \"sql\", \"bak\", \"pst\", \"kdbx\"]);\nDeviceFileEvents\n| where Timestamp > ago(lookback)\n| where ActionType == \"FileCreated\"\n| where FolderPath matches regex @\"(?i)^[a-z]:\\\\(programdata|perflogs|users\\\\public|windows\\\\temp|windows\\\\tasks|\\$recycle\\.bin)\\\\\"\n| extend Extension = tolower(extract(@\"\\.([^.\\\\]+)$\", 1, FileName))\n| where Extension in (workData)\n| summarize\n    Files = count(),\n    Bytes = sum(FileSize),\n    Extensions = make_set(Extension, 20),\n    SampleFiles = make_set(FolderPath, 10)\n    by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(Timestamp, window)\n| where Files >= minFiles\n| sort by Files desc",
+    "tags": [
+      "collection",
+      "data-staging",
+      "file-events",
+      "pre-exfiltration",
+      "windows"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1074/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table"
+    ],
+    "last_tested": "2026-12-08",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The threshold (100 files in ten minutes) and the lists of directories and file types are starting values. FP: software distribution and installers that place templates or manuals under ProgramData, backup and synchronisation tools with a spool directory there, line-of-business applications exporting to Users\\Public; they run under known processes and service accounts and can be excluded by InitiatingProcessFileName or InitiatingProcessAccountName. Staging inside a user profile or on a share is not covered, and neither is staging on another device over the network (T1074.002), which would show in RequestProtocol and RequestSourceIP of the same table. The path pattern assumes a drive letter at the start of FolderPath. To use the query as a custom detection, add ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1036.005-001",
+    "technique_id": "T1036.005",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "Windows System Process Name Running Outside the System Directory",
+    "description": "Detects a process that carries the name of a Windows system process such as svchost.exe or lsass.exe but does not start from System32, SysWOW64 or WinSxS. Intruders give their program a trusted name and place it in a directory they can write to, so a process list shows a familiar name to anyone who does not look at the path. The rule checks the location only and therefore also catches binaries without version information, which a comparison against the original file name misses.",
+    "kql": "let systemNames = dynamic([\"svchost.exe\", \"lsass.exe\", \"csrss.exe\", \"smss.exe\", \"services.exe\", \"winlogon.exe\", \"wininit.exe\", \"spoolsv.exe\", \"taskhostw.exe\", \"dllhost.exe\", \"conhost.exe\", \"sihost.exe\", \"dwm.exe\", \"RuntimeBroker.exe\"]);\nDeviceProcessEvents\n| where Timestamp > ago(1d)\n| where FileName in~ (systemNames)\n| where isnotempty(FolderPath)\n| where not(FolderPath matches regex @\"(?i)^[a-z]:\\\\windows\\\\(system32|syswow64|winsxs)\\\\\")\n| project Timestamp, DeviceId, DeviceName, AccountName, FileName, FolderPath, SHA1, ProcessVersionInfoCompanyName, ProcessVersionInfoOriginalFileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, ReportId\n| sort by Timestamp desc",
+    "tags": [
+      "stealth",
+      "masquerading",
+      "process-name",
+      "system-process",
+      "windows"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1036/005/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table"
+    ],
+    "last_tested": "2026-12-08",
+    "version": 1,
+    "confidence": "testing",
+    "tuning_notes": "The list of names is a starting value; explorer.exe is left out because the original sits directly under Windows and would need its own exception. FP: container layers and mounted images that carry a complete Windows under another path (container runtimes, offline servicing) and upgrade or recovery environments; they have fixed paths and can be excluded by FolderPath. A system name under a user profile, ProgramData or a temporary directory has no legitimate explanation. Devices whose system drive does not keep Windows under \\Windows match on every system process; adjust the pattern there. The reverse case, a foreign binary inside the system directory, is not covered. Can report the same process as KQL-T1036-001, which compares the name with the original file name from the version information. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1570-001",
+    "technique_id": "T1570",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceFileEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "Same Executable Copied over SMB to Several Devices",
+    "description": "Detects an executable or script with the same name arriving over SMB from one source on three or more devices within a day. Intruders distribute their tools this way shortly before they run them: a remote access tool, a script and in the end the encryptor, copied from an internal address under an account with rights on every target. The rule works on the receiving devices, so it also fires when the source carries no sensor.",
+    "kql": "let lookback = 1d;\nlet minTargets = 3;\nlet executable = dynamic([\"exe\", \"dll\", \"sys\", \"msi\", \"scr\", \"ps1\", \"bat\", \"cmd\", \"vbs\", \"js\"]);\nDeviceFileEvents\n| where Timestamp > ago(lookback)\n| where ActionType == \"FileCreated\"\n| where RequestProtocol == \"SMB\"\n| where isnotempty(RequestSourceIP)\n| extend Extension = tolower(extract(@\"\\.([^.\\\\]+)$\", 1, FileName))\n| where Extension in (executable)\n| summarize\n    Targets = dcount(DeviceId),\n    TargetList = make_set(DeviceName, 20),\n    Hashes = make_set(SHA1, 5),\n    Shares = make_set(ShareName, 5),\n    Paths = make_set(FolderPath, 5),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by RequestSourceIP, RequestAccountDomain, RequestAccountName, FileName\n| where Targets >= minTargets\n| sort by Targets desc",
+    "tags": [
+      "lateral-movement",
+      "smb",
+      "tool-transfer",
+      "file-events",
+      "windows"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1570/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table"
+    ],
+    "last_tested": "2026-12-08",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The threshold of three devices is a starting value. FP: software distribution, patch management, inventory and logon scripts distribute files the same way; they come from a few known servers under service accounts and can be excluded by RequestSourceIP or RequestAccountName. What remains is distribution from a workstation or from a server that distributes nothing else. The hash is empty when the file is locked or stored remotely, so the query groups by file name; a tool that carries a different name on each target slips through. ShareName is returned but not filtered. Transfer over other channels (WinRM, RDP clipboard, remote access tools) is not covered. Kept separate from KQL-T1021.002-001, which looks at SMB connections at the source. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1087.004-001",
+    "technique_id": "T1087.004",
+    "product": "Microsoft Sentinel",
+    "data_connector": "Microsoft Entra ID",
+    "log_sources": [
+      "MicrosoftGraphActivityLogs"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "Directory Enumeration Burst over Microsoft Graph by a New Identity",
+    "description": "Detects an identity, service principal or user, that reads 100 or more entries from the directory collections of Microsoft Graph (users, groups, roles, service principals, applications) within ten minutes and never did so at this volume in the preceding 14 days. With stolen credentials of a user or an application an intruder first maps the directory this way, often automated and across many collections. Synchronisation, governance and administration tools drop out after their first run.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet window = 10m;\nlet minRequests = 100;\nlet directory = @\"(?i)/(v1\\.0|beta)/(users|groups|directoryroles|rolemanagement|serviceprincipals|applications|directoryobjects)\";\nlet known =\n    MicrosoftGraphActivityLogs\n    | where TimeGenerated between (ago(baseline) .. ago(lookback))\n    | where RequestMethod == \"GET\" and RequestUri matches regex directory\n    | extend Identity = iff(isnotempty(ServicePrincipalId), ServicePrincipalId, UserId)\n    | summarize Requests = count() by AppId, Identity, bin(TimeGenerated, window)\n    | where Requests >= minRequests\n    | distinct AppId, Identity;\nMicrosoftGraphActivityLogs\n| where TimeGenerated > ago(lookback)\n| where RequestMethod == \"GET\" and RequestUri matches regex directory\n| extend Identity = iff(isnotempty(ServicePrincipalId), ServicePrincipalId, UserId)\n| extend Collection = tolower(extract(@\"(?i)/(?:v1\\.0|beta)/([a-z]+)\", 1, RequestUri))\n| summarize\n    Requests = count(),\n    Denied = countif(ResponseStatusCode == 403),\n    Collections = make_set(Collection, 10),\n    Addresses = make_set(IPAddress, 10),\n    UserAgents = make_set(UserAgent, 5)\n    by AppId, Identity, IsApplication = isnotempty(ServicePrincipalId), bin(TimeGenerated, window)\n| where Requests >= minRequests\n| join kind=leftanti known on AppId, Identity\n| sort by Requests desc",
+    "tags": [
+      "discovery",
+      "cloud",
+      "entra-id",
+      "microsoft-graph",
+      "enumeration",
+      "baseline"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1087/004/",
+      "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/microsoftgraphactivitylogs",
+      "https://learn.microsoft.com/en-us/graph/microsoft-graph-activity-logs-overview",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/"
+    ],
+    "last_tested": "2026-12-08",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Requires Microsoft Graph activity logs sent to the workspace through the Microsoft Entra diagnostic settings (Microsoft Entra ID P1 or P2). The table is large; check the cost before turning it on. The threshold (100 requests in ten minutes) and the list of collections are starting values. FP: new applications for synchronisation, access governance, backup or reporting read the whole directory on their first run, and so does an administrator who runs a script against Graph for the first time; both appear once and then drop out through the baseline. Exclude known applications by AppId. Batched requests ($batch) share one OperationId; whether each part appears with its own RequestUri has not been checked. Slow enumeration stays below the threshold. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
