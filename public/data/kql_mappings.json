@@ -2995,5 +2995,36 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "Requires the Azure Activity connector for every subscription in scope. FP: operations teams use Run Command for troubleshooting, automation uses it for provisioning and patching; recurring callers drop out through the baseline after their first appearance, known automation can be excluded by Caller. The operation virtualMachineScaleSets/virtualMachines/runCommand/action was not found on the Microsoft Learn pages read; the other three are documented there. VM extensions, runbooks and Kudu are not covered. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1567.002-001",
+    "technique_id": "T1567.002",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceNetworkEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "First-Time Connection to Cloud Storage from a Non-Browser Process",
+    "description": "Detects successful connections to file storage and transfer services from a process that is not a browser, where the combination of device and process had no such connection in the preceding 14 days. Intruders upload collected data with a command-line tool or the provider's client, often from a server that never talked to such a service before; over HTTPS to a well-known provider the traffic does not stand out at the perimeter. The table carries no byte counts, so the rule shows that a connection was made and with what, not how much data left.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet storage = dynamic([\"mega.nz\", \"mega.co.nz\", \"mega.io\", \"backblazeb2.com\", \"wasabisys.com\", \"pcloud.com\", \"put.io\", \"dropboxapi.com\", \"gofile.io\", \"transfer.sh\"]);\nlet browsers = dynamic([\"chrome.exe\", \"msedge.exe\", \"firefox.exe\", \"brave.exe\", \"opera.exe\", \"iexplore.exe\"]);\nlet known =\n    DeviceNetworkEvents\n    | where Timestamp between (ago(baseline) .. ago(lookback))\n    | where ActionType == \"ConnectionSuccess\" and RemoteIPType == \"Public\"\n    | where RemoteUrl has_any (storage)\n    | distinct DeviceId, InitiatingProcessFileName;\nDeviceNetworkEvents\n| where Timestamp > ago(lookback)\n| where ActionType == \"ConnectionSuccess\" and RemoteIPType == \"Public\"\n| where RemoteUrl has_any (storage)\n| where InitiatingProcessFileName !in~ (browsers)\n| join kind=leftanti known on DeviceId, InitiatingProcessFileName\n| summarize\n    Connections = count(),\n    Urls = make_set(RemoteUrl, 20),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessVersionInfoOriginalFileName, InitiatingProcessCommandLine, InitiatingProcessAccountName\n| sort by Connections desc",
+    "tags": [
+      "exfiltration",
+      "cloud-storage",
+      "web-service",
+      "baseline",
+      "network"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1567/002/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table",
+      "https://learn.microsoft.com/en-us/defender-endpoint/investigate-behind-proxy"
+    ],
+    "last_tested": "2026-12-08",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The list of services is a starting value and needs maintenance; storage services that are sanctioned in your organisation are deliberately not on it and need a rule of their own. FP: users setting up a storage client for the first time and backup software that writes to one of these services; both appear once per device and then drop out through the baseline. On servers every hit deserves a question, so start there. RemoteUrl is not filled for every connection, and without a name the rule sees nothing. Renamed tools show in InitiatingProcessVersionInfoOriginalFileName, which the query returns but does not evaluate. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
