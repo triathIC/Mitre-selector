@@ -3086,5 +3086,35 @@
     "version": 1,
     "confidence": "testing",
     "tuning_notes": "The list of names is a starting value; explorer.exe is left out because the original sits directly under Windows and would need its own exception. FP: container layers and mounted images that carry a complete Windows under another path (container runtimes, offline servicing) and upgrade or recovery environments; they have fixed paths and can be excluded by FolderPath. A system name under a user profile, ProgramData or a temporary directory has no legitimate explanation. Devices whose system drive does not keep Windows under \\Windows match on every system process; adjust the pattern there. The reverse case, a foreign binary inside the system directory, is not covered. Can report the same process as KQL-T1036-001, which compares the name with the original file name from the version information. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1570-001",
+    "technique_id": "T1570",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceFileEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "Same Executable Copied over SMB to Several Devices",
+    "description": "Detects an executable or script with the same name arriving over SMB from one source on three or more devices within a day. Intruders distribute their tools this way shortly before they run them: a remote access tool, a script and in the end the encryptor, copied from an internal address under an account with rights on every target. The rule works on the receiving devices, so it also fires when the source carries no sensor.",
+    "kql": "let lookback = 1d;\nlet minTargets = 3;\nlet executable = dynamic([\"exe\", \"dll\", \"sys\", \"msi\", \"scr\", \"ps1\", \"bat\", \"cmd\", \"vbs\", \"js\"]);\nDeviceFileEvents\n| where Timestamp > ago(lookback)\n| where ActionType == \"FileCreated\"\n| where RequestProtocol == \"SMB\"\n| where isnotempty(RequestSourceIP)\n| extend Extension = tolower(extract(@\"\\.([^.\\\\]+)$\", 1, FileName))\n| where Extension in (executable)\n| summarize\n    Targets = dcount(DeviceId),\n    TargetList = make_set(DeviceName, 20),\n    Hashes = make_set(SHA1, 5),\n    Shares = make_set(ShareName, 5),\n    Paths = make_set(FolderPath, 5),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by RequestSourceIP, RequestAccountDomain, RequestAccountName, FileName\n| where Targets >= minTargets\n| sort by Targets desc",
+    "tags": [
+      "lateral-movement",
+      "smb",
+      "tool-transfer",
+      "file-events",
+      "windows"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1570/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table"
+    ],
+    "last_tested": "2026-12-08",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The threshold of three devices is a starting value. FP: software distribution, patch management, inventory and logon scripts distribute files the same way; they come from a few known servers under service accounts and can be excluded by RequestSourceIP or RequestAccountName. What remains is distribution from a workstation or from a server that distributes nothing else. The hash is empty when the file is locked or stored remotely, so the query groups by file name; a tool that carries a different name on each target slips through. ShareName is returned but not filtered. Transfer over other channels (WinRM, RDP clipboard, remote access tools) is not covered. Kept separate from KQL-T1021.002-001, which looks at SMB connections at the source. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
