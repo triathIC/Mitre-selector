@@ -3026,5 +3026,35 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "The list of services is a starting value and needs maintenance; storage services that are sanctioned in your organisation are deliberately not on it and need a rule of their own. FP: users setting up a storage client for the first time and backup software that writes to one of these services; both appear once per device and then drop out through the baseline. On servers every hit deserves a question, so start there. RemoteUrl is not filled for every connection, and without a name the rule sees nothing. Renamed tools show in InitiatingProcessVersionInfoOriginalFileName, which the query returns but does not evaluate. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1074-001",
+    "technique_id": "T1074",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceFileEvents"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "Bulk Document Creation in a World-Writable Staging Directory",
+    "description": "Detects a process that creates 100 or more documents within ten minutes in a directory that is not meant for working data, such as ProgramData, Users\\Public, PerfLogs or Windows\\Temp. Before exfiltration an intruder gathers files from shares and profiles in such a place, then archives and uploads them. Only file types that hold working data are counted, so programs that write logs or their own files there drop out.",
+    "kql": "let lookback = 1d;\nlet window = 10m;\nlet minFiles = 100;\nlet workData = dynamic([\"doc\", \"docx\", \"xls\", \"xlsx\", \"ppt\", \"pptx\", \"pdf\", \"csv\", \"dwg\", \"dxf\", \"stp\", \"step\", \"sql\", \"bak\", \"pst\", \"kdbx\"]);\nDeviceFileEvents\n| where Timestamp > ago(lookback)\n| where ActionType == \"FileCreated\"\n| where FolderPath matches regex @\"(?i)^[a-z]:\\\\(programdata|perflogs|users\\\\public|windows\\\\temp|windows\\\\tasks|\\$recycle\\.bin)\\\\\"\n| extend Extension = tolower(extract(@\"\\.([^.\\\\]+)$\", 1, FileName))\n| where Extension in (workData)\n| summarize\n    Files = count(),\n    Bytes = sum(FileSize),\n    Extensions = make_set(Extension, 20),\n    SampleFiles = make_set(FolderPath, 10)\n    by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessAccountName, bin(Timestamp, window)\n| where Files >= minFiles\n| sort by Files desc",
+    "tags": [
+      "collection",
+      "data-staging",
+      "file-events",
+      "pre-exfiltration",
+      "windows"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1074/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table"
+    ],
+    "last_tested": "2026-12-08",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The threshold (100 files in ten minutes) and the lists of directories and file types are starting values. FP: software distribution and installers that place templates or manuals under ProgramData, backup and synchronisation tools with a spool directory there, line-of-business applications exporting to Users\\Public; they run under known processes and service accounts and can be excluded by InitiatingProcessFileName or InitiatingProcessAccountName. Staging inside a user profile or on a share is not covered, and neither is staging on another device over the network (T1074.002), which would show in RequestProtocol and RequestSourceIP of the same table. The path pattern assumes a drive letter at the start of FolderPath. To use the query as a custom detection, add ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
