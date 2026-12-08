@@ -3116,5 +3116,38 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "The threshold of three devices is a starting value. FP: software distribution, patch management, inventory and logon scripts distribute files the same way; they come from a few known servers under service accounts and can be excluded by RequestSourceIP or RequestAccountName. What remains is distribution from a workstation or from a server that distributes nothing else. The hash is empty when the file is locked or stored remotely, so the query groups by file name; a tool that carries a different name on each target slips through. ShareName is returned but not filtered. Transfer over other channels (WinRM, RDP clipboard, remote access tools) is not covered. Kept separate from KQL-T1021.002-001, which looks at SMB connections at the source. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1087.004-001",
+    "technique_id": "T1087.004",
+    "product": "Microsoft Sentinel",
+    "data_connector": "Microsoft Entra ID",
+    "log_sources": [
+      "MicrosoftGraphActivityLogs"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "Directory Enumeration Burst over Microsoft Graph by a New Identity",
+    "description": "Detects an identity, service principal or user, that reads 100 or more entries from the directory collections of Microsoft Graph (users, groups, roles, service principals, applications) within ten minutes and never did so at this volume in the preceding 14 days. With stolen credentials of a user or an application an intruder first maps the directory this way, often automated and across many collections. Synchronisation, governance and administration tools drop out after their first run.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet window = 10m;\nlet minRequests = 100;\nlet directory = @\"(?i)/(v1\\.0|beta)/(users|groups|directoryroles|rolemanagement|serviceprincipals|applications|directoryobjects)\";\nlet known =\n    MicrosoftGraphActivityLogs\n    | where TimeGenerated between (ago(baseline) .. ago(lookback))\n    | where RequestMethod == \"GET\" and RequestUri matches regex directory\n    | extend Identity = iff(isnotempty(ServicePrincipalId), ServicePrincipalId, UserId)\n    | summarize Requests = count() by AppId, Identity, bin(TimeGenerated, window)\n    | where Requests >= minRequests\n    | distinct AppId, Identity;\nMicrosoftGraphActivityLogs\n| where TimeGenerated > ago(lookback)\n| where RequestMethod == \"GET\" and RequestUri matches regex directory\n| extend Identity = iff(isnotempty(ServicePrincipalId), ServicePrincipalId, UserId)\n| extend Collection = tolower(extract(@\"(?i)/(?:v1\\.0|beta)/([a-z]+)\", 1, RequestUri))\n| summarize\n    Requests = count(),\n    Denied = countif(ResponseStatusCode == 403),\n    Collections = make_set(Collection, 10),\n    Addresses = make_set(IPAddress, 10),\n    UserAgents = make_set(UserAgent, 5)\n    by AppId, Identity, IsApplication = isnotempty(ServicePrincipalId), bin(TimeGenerated, window)\n| where Requests >= minRequests\n| join kind=leftanti known on AppId, Identity\n| sort by Requests desc",
+    "tags": [
+      "discovery",
+      "cloud",
+      "entra-id",
+      "microsoft-graph",
+      "enumeration",
+      "baseline"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1087/004/",
+      "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/microsoftgraphactivitylogs",
+      "https://learn.microsoft.com/en-us/graph/microsoft-graph-activity-logs-overview",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/"
+    ],
+    "last_tested": "2026-12-08",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Requires Microsoft Graph activity logs sent to the workspace through the Microsoft Entra diagnostic settings (Microsoft Entra ID P1 or P2). The table is large; check the cost before turning it on. The threshold (100 requests in ten minutes) and the list of collections are starting values. FP: new applications for synchronisation, access governance, backup or reporting read the whole directory on their first run, and so does an administrator who runs a script against Graph for the first time; both appear once and then drop out through the baseline. Exclude known applications by AppId. Batched requests ($batch) share one OperationId; whether each part appears with its own RequestUri has not been checked. Slow enumeration stays below the threshold. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
