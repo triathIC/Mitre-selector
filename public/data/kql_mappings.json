@@ -3056,5 +3056,35 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "The threshold (100 files in ten minutes) and the lists of directories and file types are starting values. FP: software distribution and installers that place templates or manuals under ProgramData, backup and synchronisation tools with a spool directory there, line-of-business applications exporting to Users\\Public; they run under known processes and service accounts and can be excluded by InitiatingProcessFileName or InitiatingProcessAccountName. Staging inside a user profile or on a share is not covered, and neither is staging on another device over the network (T1074.002), which would show in RequestProtocol and RequestSourceIP of the same table. The path pattern assumes a drive letter at the start of FolderPath. To use the query as a custom detection, add ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1036.005-001",
+    "technique_id": "T1036.005",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "Windows System Process Name Running Outside the System Directory",
+    "description": "Detects a process that carries the name of a Windows system process such as svchost.exe or lsass.exe but does not start from System32, SysWOW64 or WinSxS. Intruders give their program a trusted name and place it in a directory they can write to, so a process list shows a familiar name to anyone who does not look at the path. The rule checks the location only and therefore also catches binaries without version information, which a comparison against the original file name misses.",
+    "kql": "let systemNames = dynamic([\"svchost.exe\", \"lsass.exe\", \"csrss.exe\", \"smss.exe\", \"services.exe\", \"winlogon.exe\", \"wininit.exe\", \"spoolsv.exe\", \"taskhostw.exe\", \"dllhost.exe\", \"conhost.exe\", \"sihost.exe\", \"dwm.exe\", \"RuntimeBroker.exe\"]);\nDeviceProcessEvents\n| where Timestamp > ago(1d)\n| where FileName in~ (systemNames)\n| where isnotempty(FolderPath)\n| where not(FolderPath matches regex @\"(?i)^[a-z]:\\\\windows\\\\(system32|syswow64|winsxs)\\\\\")\n| project Timestamp, DeviceId, DeviceName, AccountName, FileName, FolderPath, SHA1, ProcessVersionInfoCompanyName, ProcessVersionInfoOriginalFileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessCommandLine, ReportId\n| sort by Timestamp desc",
+    "tags": [
+      "stealth",
+      "masquerading",
+      "process-name",
+      "system-process",
+      "windows"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1036/005/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table"
+    ],
+    "last_tested": "2026-12-08",
+    "version": 1,
+    "confidence": "testing",
+    "tuning_notes": "The list of names is a starting value; explorer.exe is left out because the original sits directly under Windows and would need its own exception. FP: container layers and mounted images that carry a complete Windows under another path (container runtimes, offline servicing) and upgrade or recovery environments; they have fixed paths and can be excluded by FolderPath. A system name under a user profile, ProgramData or a temporary directory has no legitimate explanation. Devices whose system drive does not keep Windows under \\Windows match on every system process; adjust the pattern there. The reverse case, a foreign binary inside the system directory, is not covered. Can report the same process as KQL-T1036-001, which compares the name with the original file name from the version information. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
   }
 ]
