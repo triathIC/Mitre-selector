@@ -3378,5 +3378,43 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "Threshold and window are starting values. FP: agents for inventory and software distribution, vulnerability scanners, installation and logon scripts and troubleshooting by the helpdesk query the registry the same way; recurring activity drops out through the baseline, and a newly rolled-out tool shows up once per device and can be excluded by InitiatingProcessFileName. What remains is a run of queries under a user account from a shell that otherwise issues none. Only the command line is visible: DeviceRegistryEvents records the creation and modification of registry entries, not reads. Programs that read the registry through the system interface without starting reg.exe or PowerShell are not seen, nor are PowerShell queries from a running session or a script file. When inventory runs under the same account and calling process as the intruder (for example cmd.exe under the system account), the baseline hides the intruder. Slow querying stays below the threshold. reg.exe with save or export on the SAM, SYSTEM or SECURITY hives is credential theft and does not belong to this rule. The existing surveys KQL-T1082-002 and KQL-T1083-002 cover other discovery commands and no registry queries. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1574.001-001",
+    "technique_id": "T1574.001",
+    "additional_technique_ids": [
+      "T1574"
+    ],
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceImageLoadEvents",
+      "DeviceFileCertificateInfo"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "Signed Program in a User-Writable Directory Loads an Untrusted DLL from the Same Directory",
+    "description": "Detects a program with a valid, trusted signature that runs from a directory users can write to and loads from that same directory a DLL for which no trusted signature is known. Intruders bring a genuine signed program of a known vendor, place it in such a directory and put their own DLL next to it under the name the program loads at start, so their code runs inside the signed process and under its name. A DLL seen this way on more than two devices counts as part of a widespread application and drops out.",
+    "kql": "let lookback = 1d;\nlet certificateWindow = 30d;\nlet maxDevices = 2;\nlet trusted =\n    DeviceFileCertificateInfo\n    | where Timestamp > ago(certificateWindow)\n    | where IsSigned == true and IsTrusted == true\n    | summarize arg_max(Timestamp, Signer) by SHA1\n    | project SHA1, Signer;\nDeviceImageLoadEvents\n| where Timestamp > ago(lookback)\n| where FileName endswith \".dll\"\n| where isnotempty(SHA1) and isnotempty(InitiatingProcessSHA1)\n| where InitiatingProcessFolderPath matches regex @\"(?i)^[a-z]:\\\\(users|programdata|perflogs|windows\\\\temp)\\\\\"\n| extend ModuleDir = tolower(iff(FolderPath endswith strcat(\"\\\\\", FileName),\n    substring(FolderPath, 0, strlen(FolderPath) - strlen(FileName) - 1), FolderPath))\n| extend HostDir = tolower(iff(InitiatingProcessFolderPath endswith strcat(\"\\\\\", InitiatingProcessFileName),\n    substring(InitiatingProcessFolderPath, 0, strlen(InitiatingProcessFolderPath) - strlen(InitiatingProcessFileName) - 1),\n    InitiatingProcessFolderPath))\n| where ModuleDir == HostDir\n| join kind=inner (trusted | project InitiatingProcessSHA1 = SHA1, HostSigner = Signer) on InitiatingProcessSHA1\n| join kind=leftanti trusted on SHA1\n| summarize\n    Devices = dcount(DeviceId),\n    DeviceList = make_set(DeviceName, 20),\n    Hosts = make_set(InitiatingProcessFileName, 5),\n    HostSigners = make_set(HostSigner, 5),\n    Directories = make_set(HostDir, 5),\n    Accounts = make_set(InitiatingProcessAccountName, 5),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by SHA1, FileName\n| where Devices <= maxDevices\n| sort by Devices asc, FirstSeen desc",
+    "tags": [
+      "stealth",
+      "hijack-execution-flow",
+      "dll-side-loading",
+      "dll",
+      "image-load",
+      "code-signing",
+      "suspicious-path"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1574/001/",
+      "https://attack.mitre.org/techniques/T1574/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceimageloadevents-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefilecertificateinfo-table"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "FP: applications that install per user into the profile, portable tools and programs of small vendors ship a signed program with unsigned libraries. Widespread ones drop out through maxDevices, a single tool on one device does not; exclude known cases by HostSigners together with the directory. What remains is the signed program of a large vendor that sits alone with a foreign DLL in a folder such as ProgramData or Users\\Public. The rule covers one path of Hijack Execution Flow, the DLL placed next to a program; service paths, the search path and COR_PROFILER are not covered. The other case, a process loading a freshly written DLL from a directory that is not its own, belongs to Shared Modules (T1129). The image load table carries no signature data; for the program and for the DLL it comes over SHA1 from DeviceFileCertificateInfo, which is built from periodic checks on the endpoint: if the entry for a signed DLL is missing, the rule takes the DLL for unsigned, and if the entry for the program is missing, the rule finds nothing. IsTrusted is the result of WinVerifyTrust. The schema pages describe FolderPath and InitiatingProcessFolderPath as the folder containing the file without saying whether the file name is part of it; the query strips the name when it stands at the end and works with both forms, which has not been checked on an event. Whether the sensor reports every module load is not documented. A DLL with a stolen but valid certificate drops out. Directories outside the four named are not covered. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
