@@ -3312,5 +3312,38 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "The Microsoft Security blog post in the references reports injected code on a web server exporting a certificate with its private key and names no command or path for it; the commands and file extensions here are this rule's reading of that behaviour. FP: administrators export certificates when renewing them, moving a service or feeding a load balancer, usually by hand and rarely; automatic certificate management writes PFX files regularly and can be excluded by Account or by path. The rule covers the export through built-in tools and files. Injected code in the worker process that returns the key in its response without writing a file or starting a process is not visible here. Machine keys of ASP.NET sit in web.config or in the registry; reading them is not covered. Other formats (.pem, .key) and other tools are not in the list. The ActionType value FileCreated is not on the schema page, only in the schema reference in the portal. The rule runs on all devices; restricting it to servers needs DeviceInfo. Kept separate from KQL-T1552-001, which looks for passwords on the command line. To use the query as a custom detection, add ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1129-002",
+    "technique_id": "T1129",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceImageLoadEvents",
+      "DeviceFileEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "Freshly Written DLL Loaded from a User-Writable Directory by a Process Elsewhere",
+    "description": "Finds a DLL that is created in a directory users can write to and loaded on the same device within 15 minutes by a process that does not live in that directory. Intruders run their code as a library inside another process instead of as a program of its own, so the process list shows only the name of the loading program. Whatever is loaded this way on more than two devices on the same day counts as software distribution and drops out; libraries built by the compilers of the .NET runtime are excluded because PowerShell and .NET produce them all the time.",
+    "kql": "let lookback = 1d;\nlet loadWindow = 15m;\nlet maxDevices = 2;\nlet compilers = dynamic([\"csc.exe\", \"vbc.exe\", \"cvtres.exe\"]);\nlet dropped =\n    DeviceFileEvents\n    | where Timestamp > ago(lookback)\n    | where ActionType in (\"FileCreated\", \"FileRenamed\")\n    | where FileName endswith \".dll\"\n    | where FolderPath matches regex @\"(?i)^[a-z]:\\\\(users|programdata|perflogs|windows\\\\temp)\\\\\"\n    | where isnotempty(SHA1)\n    | where InitiatingProcessFileName !in~ (compilers)\n    | project DeviceId, SHA1, DropTime = Timestamp, DroppedBy = InitiatingProcessFileName;\nDeviceImageLoadEvents\n| where Timestamp > ago(lookback)\n| where isnotempty(SHA1)\n| where FolderPath matches regex @\"(?i)^[a-z]:\\\\(users|programdata|perflogs|windows\\\\temp)\\\\\"\n| extend ModuleDir = tolower(iff(FolderPath endswith strcat(\"\\\\\", FileName),\n    substring(FolderPath, 0, strlen(FolderPath) - strlen(FileName) - 1), FolderPath))\n| extend HostDir = tolower(iff(InitiatingProcessFolderPath endswith strcat(\"\\\\\", InitiatingProcessFileName),\n    substring(InitiatingProcessFolderPath, 0, strlen(InitiatingProcessFolderPath) - strlen(InitiatingProcessFileName) - 1),\n    InitiatingProcessFolderPath))\n| where ModuleDir != HostDir\n| join kind=inner dropped on DeviceId, SHA1\n| where Timestamp between (DropTime .. loadWindow)\n| summarize\n    Devices = dcount(DeviceId),\n    DeviceList = make_set(DeviceName, 20),\n    LoadedBy = make_set(InitiatingProcessFileName, 5),\n    LoadedByCommandLine = make_set(InitiatingProcessCommandLine, 5),\n    Paths = make_set(FolderPath, 5),\n    Droppers = make_set(DroppedBy, 5),\n    Accounts = make_set(InitiatingProcessAccountName, 5),\n    FirstLoad = min(Timestamp),\n    LastLoad = max(Timestamp)\n    by SHA1, FileName\n| where Devices <= maxDevices\n| sort by Devices asc, FirstLoad desc",
+    "tags": [
+      "execution",
+      "shared-modules",
+      "dll",
+      "image-load",
+      "suspicious-path",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1129/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceimageloadevents-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "FP: installers and updaters unpack libraries into a temporary directory and load them at once, and developer machines build and load their own DLLs all day. Distribution to many devices drops out through maxDevices, a single installer on one device does not; exclude known installers by Droppers and developer machines by device. What remains is the DLL that a script, an Office program or a built-in tool such as rundll32.exe has just dropped and loads. A program loading a DLL from its own directory is the side-loading case (T1574.001) and not this rule. The ActionType values FileCreated and FileRenamed are not on the schema page, only in the schema reference in the portal. The schema pages describe FolderPath and InitiatingProcessFolderPath as the folder containing the file without saying whether the file name is part of it; the query strips the name when it stands at the end and works with both forms, which has not been checked on an event. Whether the sensor reports every module load is not documented. The join runs over SHA1 because the schema pages call SHA256 usually not populated. Loading from a network share (UNC path) is not covered, nor are directories outside the four named. The exclusion of csc.exe, vbc.exe and cvtres.exe is a blind spot: a library built on the device with csc.exe drops out. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
