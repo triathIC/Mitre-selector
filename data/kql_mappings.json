@@ -3277,5 +3277,40 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "The SSH switches are case-sensitive (-l is the login name, -L the forwarding). matches regex is case-sensitive unless the pattern sets (?i), and the SSH pattern deliberately does not. FP: administrators and developers forward ports over SSH, mostly on Linux servers and developer workstations, and ngrok and cloudflared are common in development; this use hangs on a few accounts and devices and can be excluded by AccountName or DeviceName. What remains is the tunnel from a server or under an account that otherwise builds none, and any tunnel whose parent process is a service or a script. This is a hunting query; a detection would need a baseline per device and account. A renamed tool slips through, except Chisel, which is recognised by its command line; ProcessVersionInfoOriginalFileName could close that gap, but its values for these tools have not been checked. Forwardings from a configuration file (~/.ssh/config, a saved PuTTY session) do not appear on the command line. DNS tunnels and HTTP tunnels without a tool of their own need network data and are not covered. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1552.004-001",
+    "technique_id": "T1552.004",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents",
+      "DeviceFileEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "Certificate Exported with its Private Key by Command or by a Web Server Process",
+    "description": "Detects two traces of a certificate export that includes the private key: a command that exports a certificate as PFX (certutil -exportPFX, Export-PfxCertificate), or a new .pfx or .p12 file written by the web server worker process, a shell or certutil. With the key an intruder can pose as the service or server later, even after the vulnerability that let them in has been closed. The export under the web server account, with w3wp.exe as process or parent, or into a directory reachable over the web is the case to look at first.",
+    "kql": "let lookback = 1d;\nlet writers = dynamic([\"w3wp.exe\", \"cmd.exe\", \"powershell.exe\", \"pwsh.exe\", \"certutil.exe\"]);\nlet commands =\n    DeviceProcessEvents\n    | where Timestamp > ago(lookback)\n    | where (FileName =~ \"certutil.exe\" and ProcessCommandLine has \"exportpfx\")\n        or (FileName in~ (\"powershell.exe\", \"pwsh.exe\") and ProcessCommandLine contains \"Export-PfxCertificate\")\n    | project Timestamp, DeviceId, DeviceName, Signal = \"export-command\",\n        Process = FileName, CommandLine = ProcessCommandLine,\n        Parent = InitiatingProcessFileName, Account = AccountName,\n        KeyFile = \"\", KeyFolder = \"\";\nlet files =\n    DeviceFileEvents\n    | where Timestamp > ago(lookback)\n    | where ActionType == \"FileCreated\"\n    | where FileName endswith \".pfx\" or FileName endswith \".p12\"\n    | where InitiatingProcessFileName in~ (writers)\n    | project Timestamp, DeviceId, DeviceName, Signal = \"key-file-written\",\n        Process = InitiatingProcessFileName, CommandLine = InitiatingProcessCommandLine,\n        Parent = InitiatingProcessParentFileName, Account = InitiatingProcessAccountName,\n        KeyFile = FileName, KeyFolder = FolderPath;\nunion commands, files\n| sort by Timestamp desc",
+    "tags": [
+      "credential-access",
+      "unsecured-credentials",
+      "private-keys",
+      "certificate",
+      "certutil",
+      "iis",
+      "server"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1552/004/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table",
+      "https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The Microsoft Security blog post in the references reports injected code on a web server exporting a certificate with its private key and names no command or path for it; the commands and file extensions here are this rule's reading of that behaviour. FP: administrators export certificates when renewing them, moving a service or feeding a load balancer, usually by hand and rarely; automatic certificate management writes PFX files regularly and can be excluded by Account or by path. The rule covers the export through built-in tools and files. Injected code in the worker process that returns the key in its response without writing a file or starting a process is not visible here. Machine keys of ASP.NET sit in web.config or in the registry; reading them is not covered. Other formats (.pem, .key) and other tools are not in the list. The ActionType value FileCreated is not on the schema page, only in the schema reference in the portal. The rule runs on all devices; restricting it to servers needs DeviceInfo. Kept separate from KQL-T1552-001, which looks for passwords on the command line. To use the query as a custom detection, add ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
