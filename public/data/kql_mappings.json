@@ -3243,5 +3243,39 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "FP: an administrator fetching firmware or drivers from a vendor server for the first time, a newly set-up data exchange with a partner and scanners probing targets on the internet; they show up once and then drop out through the baseline, and known destinations can be excluded by RemoteIP. What remains is the first upload from a workstation or a server that otherwise speaks no FTP. The table carries neither volume nor direction: the rule sees the connection, not the upload, and whether data left shows at the firewall (KQL-T1048-001). Only the control channel on port 21 is covered; active FTP data channels on high ports and servers on another port slip through. SMTP on port 25 and HTTP on port 80 belong to the technique but are left out, because the port does not say whether the session is encrypted and HTTP would be too noisy; the port list can be extended. Behind a proxy the destination is the proxy and the rule sees nothing. The value ConnectionSuccess is documented in the Microsoft Learn article on connections behind forward proxies. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1572-002",
+    "technique_id": "T1572",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "Tunnel Tool or SSH Port Forwarding Started from the Command Line",
+    "description": "Finds processes whose command line builds a tunnel: SSH or Plink with port forwarding (-R, -L, -D), Chisel with a reverse channel, ngrok or cloudflared. Intruders wrap their traffic in an allowed protocol to get past the firewall, usually by opening an outbound connection from a compromised device and exposing an internal service such as RDP or a SOCKS proxy through it. From outside they then reach systems that were never directly on the internet.",
+    "kql": "let lookback = 1d;\nlet sshForward = @\"\\s-[A-Za-z]{0,4}[RLD]\\s*(\\S+:)?\\d{1,5}(:\\S+:\\d{1,5})?(\\s|$)\";\nlet chiselReverse = @\"(?i)\\sclient\\s.*\\sR:(\\d|socks)\";\nDeviceProcessEvents\n| where Timestamp > ago(lookback)\n| extend Tunnel = case(\n    FileName in~ (\"ssh.exe\", \"ssh\", \"plink.exe\") and ProcessCommandLine matches regex sshForward, \"ssh-port-forward\",\n    ProcessCommandLine matches regex chiselReverse, \"chisel-reverse\",\n    FileName in~ (\"ngrok.exe\", \"ngrok\"), \"ngrok\",\n    FileName in~ (\"cloudflared.exe\", \"cloudflared\") and ProcessCommandLine has \"tunnel\", \"cloudflared\",\n    \"\")\n| where isnotempty(Tunnel)\n| project Timestamp, DeviceName, Tunnel, FileName, FolderPath, ProcessCommandLine,\n    AccountName, InitiatingProcessFileName, InitiatingProcessCommandLine\n| sort by Timestamp desc",
+    "tags": [
+      "command-and-control",
+      "tunneling",
+      "ssh",
+      "port-forwarding",
+      "ngrok",
+      "cloudflared",
+      "command-line",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1572/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table",
+      "https://learn.microsoft.com/en-us/kusto/query/matches-regex-operator"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The SSH switches are case-sensitive (-l is the login name, -L the forwarding). matches regex is case-sensitive unless the pattern sets (?i), and the SSH pattern deliberately does not. FP: administrators and developers forward ports over SSH, mostly on Linux servers and developer workstations, and ngrok and cloudflared are common in development; this use hangs on a few accounts and devices and can be excluded by AccountName or DeviceName. What remains is the tunnel from a server or under an account that otherwise builds none, and any tunnel whose parent process is a service or a script. This is a hunting query; a detection would need a baseline per device and account. A renamed tool slips through, except Chisel, which is recognised by its command line; ProcessVersionInfoOriginalFileName could close that gap, but its values for these tools have not been checked. Forwardings from a configuration file (~/.ssh/config, a saved PuTTY session) do not appear on the command line. DNS tunnels and HTTP tunnels without a tool of their own need network data and are not covered. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
