@@ -3180,5 +3180,37 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "Requires Microsoft Defender for Identity with sensors on the domain controllers. The threshold of 50 targets and the one-hour window are starting values. FP: identity management servers, directory synchronisation, inventory, helpdesk tools and vulnerability scanners read the directory the same way; they show up once and then drop out through the baseline, and known systems can be excluded by DeviceName or AccountName. The schema page names QueryGroup, QueryUser and EnumerateUsers only as examples of QueryType; the full list is in the schema reference in the portal, and an enumeration of groups probably has a value of its own that is missing from the list. LDAP queries carry their filter in the Query column, which the rule does not evaluate. When the sensor cannot resolve the address, DeviceName is empty and all such devices collapse into one baseline entry; group by IPAddress then. Slow enumeration stays below the threshold. Kept separate from KQL-T1087-002, which looks at discovery commands on the endpoint. To use the query as a custom detection, add ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1036.001-002",
+    "technique_id": "T1036.001",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceFileCertificateInfo",
+      "DeviceProcessEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "Process Started from a File with an Untrusted Code Signature",
+    "description": "Finds processes started from a file that carries a signature Windows does not trust, and shows for each file on how many devices it ran, rarest first. Intruders copy the signature and vendor details of a known publisher into their own file or sign with a certificate nobody trusts; the signature fails verification, but a check that only asks whether a file is signed and by whom lets it pass. The signature data comes from DeviceFileCertificateInfo and is joined to the process over SHA1, the route the schema page of DeviceProcessEvents names itself.",
+    "kql": "let lookback = 1d;\nlet certificateWindow = 30d;\nlet untrusted =\n    DeviceFileCertificateInfo\n    | where Timestamp > ago(certificateWindow)\n    | where IsSigned == true and IsTrusted == false\n    | summarize arg_max(Timestamp, Signer, Issuer, SignatureType, CertificateExpirationTime) by SHA1\n    | project SHA1, Signer, Issuer, SignatureType, CertificateExpirationTime;\nDeviceProcessEvents\n| where Timestamp > ago(lookback)\n| where isnotempty(SHA1)\n| join kind=inner untrusted on SHA1\n| summarize\n    Devices = dcount(DeviceId),\n    DeviceList = make_set(DeviceName, 20),\n    Paths = make_set(FolderPath, 5),\n    Parents = make_set(InitiatingProcessFileName, 5),\n    Accounts = make_set(AccountName, 5),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by SHA1, FileName, Signer, Issuer, SignatureType, CertificateExpirationTime\n| sort by Devices asc",
+    "tags": [
+      "stealth",
+      "masquerading",
+      "code-signing",
+      "certificate",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1036/001/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefilecertificateinfo-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "IsTrusted is the result of WinVerifyTrust and does not separate a forged signature from an expired certificate or an unknown root, so this is a hunting query: before it can serve as a detection it needs a list of known issuers or a restriction to Signer values that name a large vendor. FP: in-house software signed with an internal certificate whose root is missing on the device, older programs with an expired certificate and no timestamp, and tools of small vendors with a self-issued certificate; they run on many devices and stay the same for weeks and can be excluded by Signer or SHA1. What remains is the file that runs on one or a few devices and carries the name of a known vendor. Whether a file with a copied, unverifiable signature appears as IsSigned == true has not been checked on an event. The certificate table is built from periodic checks on the endpoint; for a file that exists only briefly the entry can be missing. Loaded modules (DLL) are not covered, only started processes. Kept separate from KQL-T1036-001 and KQL-T1036.005-001, which look at name and path. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
