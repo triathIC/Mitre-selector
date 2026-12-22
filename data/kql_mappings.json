@@ -3345,5 +3345,38 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "FP: installers and updaters unpack libraries into a temporary directory and load them at once, and developer machines build and load their own DLLs all day. Distribution to many devices drops out through maxDevices, a single installer on one device does not; exclude known installers by Droppers and developer machines by device. What remains is the DLL that a script, an Office program or a built-in tool such as rundll32.exe has just dropped and loads. A program loading a DLL from its own directory is the side-loading case (T1574.001) and not this rule. The ActionType values FileCreated and FileRenamed are not on the schema page, only in the schema reference in the portal. The schema pages describe FolderPath and InitiatingProcessFolderPath as the folder containing the file without saying whether the file name is part of it; the query strips the name when it stands at the end and works with both forms, which has not been checked on an event. Whether the sensor reports every module load is not documented. The join runs over SHA1 because the schema pages call SHA256 usually not populated. Loading from a network share (UNC path) is not covered, nor are directories outside the four named. The exclusion of csc.exe, vbc.exe and cvtres.exe is a blind spot: a library built on the device with csc.exe drops out. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1012-002",
+    "technique_id": "T1012",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "low",
+    "title": "Burst of Registry Queries from a New Device, Account and Parent Process",
+    "description": "Finds an account that issues five or more distinct registry queries on a device within ten minutes through reg.exe or PowerShell, where this combination of device, account and calling process did not do so in the preceding 14 days. Intruders read the registry after the first foothold to size up the system: which software is installed, which protection runs and how it is set, where the device connected by remote access. The OfInterest column counts the queries on keys typical for this reconnaissance; it sorts the result and does not filter it.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet window = 10m;\nlet minQueries = 5;\nlet keysOfInterest = dynamic([\"Uninstall\", \"Defender\", \"Lsa\", \"MachineGuid\", \"Terminal\", \"Winlogon\"]);\nlet bursts =\n    DeviceProcessEvents\n    | where Timestamp > ago(baseline)\n    | where (FileName =~ \"reg.exe\" and ProcessCommandLine has \"query\")\n        or (FileName in~ (\"powershell.exe\", \"pwsh.exe\")\n            and (ProcessCommandLine contains \"Get-ItemProperty\" or ProcessCommandLine contains \"Get-ChildItem\")\n            and (ProcessCommandLine contains \"HKLM:\" or ProcessCommandLine contains \"HKCU:\"\n                or ProcessCommandLine contains \"Registry::\"))\n    | summarize\n        Queries = dcount(ProcessCommandLine),\n        OfInterest = dcountif(ProcessCommandLine, ProcessCommandLine has_any (keysOfInterest)),\n        Commands = make_set(ProcessCommandLine, 20),\n        FirstSeen = min(Timestamp),\n        LastSeen = max(Timestamp)\n        by DeviceId, DeviceName, AccountDomain, AccountName, InitiatingProcessFileName, bin(Timestamp, window)\n    | where Queries >= minQueries;\nlet known =\n    bursts\n    | where Timestamp < ago(lookback)\n    | distinct DeviceId, AccountName, InitiatingProcessFileName;\nbursts\n| where Timestamp >= ago(lookback)\n| join kind=leftanti known on DeviceId, AccountName, InitiatingProcessFileName\n| project FirstSeen, LastSeen, DeviceName, AccountDomain, AccountName, InitiatingProcessFileName,\n    Queries, OfInterest, Commands\n| sort by OfInterest desc, Queries desc",
+    "tags": [
+      "discovery",
+      "registry",
+      "reconnaissance",
+      "command-line",
+      "powershell",
+      "baseline",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1012/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceregistryevents-table"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Threshold and window are starting values. FP: agents for inventory and software distribution, vulnerability scanners, installation and logon scripts and troubleshooting by the helpdesk query the registry the same way; recurring activity drops out through the baseline, and a newly rolled-out tool shows up once per device and can be excluded by InitiatingProcessFileName. What remains is a run of queries under a user account from a shell that otherwise issues none. Only the command line is visible: DeviceRegistryEvents records the creation and modification of registry entries, not reads. Programs that read the registry through the system interface without starting reg.exe or PowerShell are not seen, nor are PowerShell queries from a running session or a script file. When inventory runs under the same account and calling process as the intruder (for example cmd.exe under the system account), the baseline hides the intruder. Slow querying stays below the threshold. reg.exe with save or export on the SAM, SYSTEM or SECURITY hives is credential theft and does not belong to this rule. The existing surveys KQL-T1082-002 and KQL-T1083-002 cover other discovery commands and no registry queries. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
