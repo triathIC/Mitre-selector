@@ -3149,5 +3149,272 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "Requires Microsoft Graph activity logs sent to the workspace through the Microsoft Entra diagnostic settings (Microsoft Entra ID P1 or P2). The table is large; check the cost before turning it on. The threshold (100 requests in ten minutes) and the list of collections are starting values. FP: new applications for synchronisation, access governance, backup or reporting read the whole directory on their first run, and so does an administrator who runs a script against Graph for the first time; both appear once and then drop out through the baseline. Exclude known applications by AppId. Batched requests ($batch) share one OperationId; whether each part appears with its own RequestUri has not been checked. Slow enumeration stays below the threshold. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1087.002-001",
+    "technique_id": "T1087.002",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Identity",
+    "log_sources": [
+      "IdentityQueryEvents"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "Domain Account Enumeration at the Domain Controller by a New Device and Account",
+    "description": "Detects a device and account that enumerate all domain users, or query 50 or more distinct users and groups, within one hour, where this pair did nothing of the kind in the preceding 14 days. Intruders map the accounts, groups and administrators of a domain shortly after the first foothold, with built-in commands or with a collector that reads the whole directory in one pass. The rule reads the queries where they arrive, at the domain controller, so it also fires when the tool carries no known name or the querying device runs no endpoint sensor.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet window = 1h;\nlet minTargets = 50;\nlet accountQueries = dynamic([\"EnumerateUsers\", \"QueryUser\", \"QueryGroup\"]);\nlet known =\n    IdentityQueryEvents\n    | where Timestamp between (ago(baseline) .. ago(lookback))\n    | where QueryType in (accountQueries)\n    | summarize\n        Enumerations = countif(QueryType == \"EnumerateUsers\"),\n        Targets = dcount(QueryTarget)\n        by DeviceName, AccountName, bin(Timestamp, window)\n    | where Enumerations > 0 or Targets >= minTargets\n    | distinct DeviceName, AccountName;\nIdentityQueryEvents\n| where Timestamp > ago(lookback)\n| where QueryType in (accountQueries)\n| summarize\n    Enumerations = countif(QueryType == \"EnumerateUsers\"),\n    Targets = dcount(QueryTarget),\n    Sample = make_set(QueryTarget, 20),\n    QueryTypes = make_set(QueryType, 5),\n    Protocols = make_set(Protocol, 5),\n    DomainControllers = make_set(DestinationDeviceName, 5),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by DeviceName, IPAddress, AccountName, AccountDomain, bin(Timestamp, window)\n| where Enumerations > 0 or Targets >= minTargets\n| join kind=leftanti known on DeviceName, AccountName\n| sort by Targets desc",
+    "tags": [
+      "discovery",
+      "account-discovery",
+      "domain-account",
+      "active-directory",
+      "enumeration",
+      "baseline"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1087/002/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-identityqueryevents-table"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Requires Microsoft Defender for Identity with sensors on the domain controllers. The threshold of 50 targets and the one-hour window are starting values. FP: identity management servers, directory synchronisation, inventory, helpdesk tools and vulnerability scanners read the directory the same way; they show up once and then drop out through the baseline, and known systems can be excluded by DeviceName or AccountName. The schema page names QueryGroup, QueryUser and EnumerateUsers only as examples of QueryType; the full list is in the schema reference in the portal, and an enumeration of groups probably has a value of its own that is missing from the list. LDAP queries carry their filter in the Query column, which the rule does not evaluate. When the sensor cannot resolve the address, DeviceName is empty and all such devices collapse into one baseline entry; group by IPAddress then. Slow enumeration stays below the threshold. Kept separate from KQL-T1087-002, which looks at discovery commands on the endpoint. To use the query as a custom detection, add ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1036.001-002",
+    "technique_id": "T1036.001",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceFileCertificateInfo",
+      "DeviceProcessEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "Process Started from a File with an Untrusted Code Signature",
+    "description": "Finds processes started from a file that carries a signature Windows does not trust, and shows for each file on how many devices it ran, rarest first. Intruders copy the signature and vendor details of a known publisher into their own file or sign with a certificate nobody trusts; the signature fails verification, but a check that only asks whether a file is signed and by whom lets it pass. The signature data comes from DeviceFileCertificateInfo and is joined to the process over SHA1, the route the schema page of DeviceProcessEvents names itself.",
+    "kql": "let lookback = 1d;\nlet certificateWindow = 30d;\nlet untrusted =\n    DeviceFileCertificateInfo\n    | where Timestamp > ago(certificateWindow)\n    | where IsSigned == true and IsTrusted == false\n    | summarize arg_max(Timestamp, Signer, Issuer, SignatureType, CertificateExpirationTime) by SHA1\n    | project SHA1, Signer, Issuer, SignatureType, CertificateExpirationTime;\nDeviceProcessEvents\n| where Timestamp > ago(lookback)\n| where isnotempty(SHA1)\n| join kind=inner untrusted on SHA1\n| summarize\n    Devices = dcount(DeviceId),\n    DeviceList = make_set(DeviceName, 20),\n    Paths = make_set(FolderPath, 5),\n    Parents = make_set(InitiatingProcessFileName, 5),\n    Accounts = make_set(AccountName, 5),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by SHA1, FileName, Signer, Issuer, SignatureType, CertificateExpirationTime\n| sort by Devices asc",
+    "tags": [
+      "stealth",
+      "masquerading",
+      "code-signing",
+      "certificate",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1036/001/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefilecertificateinfo-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "IsTrusted is the result of WinVerifyTrust and does not separate a forged signature from an expired certificate or an unknown root, so this is a hunting query: before it can serve as a detection it needs a list of known issuers or a restriction to Signer values that name a large vendor. FP: in-house software signed with an internal certificate whose root is missing on the device, older programs with an expired certificate and no timestamp, and tools of small vendors with a self-issued certificate; they run on many devices and stay the same for weeks and can be excluded by Signer or SHA1. What remains is the file that runs on one or a few devices and carries the name of a known vendor. Whether a file with a copied, unverifiable signature appears as IsSigned == true has not been checked on an event. The certificate table is built from periodic checks on the endpoint; for a file that exists only briefly the entry can be missing. Loaded modules (DLL) are not covered, only started processes. Kept separate from KQL-T1036-001 and KQL-T1036.005-001, which look at name and path. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1048.003-001",
+    "technique_id": "T1048.003",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceNetworkEvents"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "First-Time FTP Connection to a Public Address from a Device and Process",
+    "description": "Detects a process that opens a connection from a device to a public address on the FTP port where this pair of device and process did not do so in the preceding 14 days. Intruders move collected data out over a protocol without encryption, separate from their command channel; FTP with a built-in client, a client they bring along or a script is the most common form. Servers that deliver over FTP regularly drop out through the baseline.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet clearTextPorts = dynamic([21]);\nlet known =\n    DeviceNetworkEvents\n    | where Timestamp between (ago(baseline) .. ago(lookback))\n    | where ActionType == \"ConnectionSuccess\"\n    | where RemotePort in (clearTextPorts) and RemoteIPType == \"Public\"\n    | distinct DeviceId, InitiatingProcessFileName;\nDeviceNetworkEvents\n| where Timestamp > ago(lookback)\n| where ActionType == \"ConnectionSuccess\"\n| where RemotePort in (clearTextPorts) and RemoteIPType == \"Public\"\n| summarize\n    Connections = count(),\n    Destinations = make_set(RemoteIP, 10),\n    Urls = make_set(RemoteUrl, 10),\n    CommandLines = make_set(InitiatingProcessCommandLine, 5),\n    Accounts = make_set(InitiatingProcessAccountName, 5),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath\n| join kind=leftanti known on DeviceId, InitiatingProcessFileName\n| sort by Connections desc",
+    "tags": [
+      "exfiltration",
+      "alternative-protocol",
+      "ftp",
+      "network",
+      "baseline"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1048/003/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table",
+      "https://learn.microsoft.com/en-us/defender-endpoint/investigate-behind-proxy"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "FP: an administrator fetching firmware or drivers from a vendor server for the first time, a newly set-up data exchange with a partner and scanners probing targets on the internet; they show up once and then drop out through the baseline, and known destinations can be excluded by RemoteIP. What remains is the first upload from a workstation or a server that otherwise speaks no FTP. The table carries neither volume nor direction: the rule sees the connection, not the upload, and whether data left shows at the firewall (KQL-T1048-001). Only the control channel on port 21 is covered; active FTP data channels on high ports and servers on another port slip through. SMTP on port 25 and HTTP on port 80 belong to the technique but are left out, because the port does not say whether the session is encrypted and HTTP would be too noisy; the port list can be extended. Behind a proxy the destination is the proxy and the rule sees nothing. The value ConnectionSuccess is documented in the Microsoft Learn article on connections behind forward proxies. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1572-002",
+    "technique_id": "T1572",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "Tunnel Tool or SSH Port Forwarding Started from the Command Line",
+    "description": "Finds processes whose command line builds a tunnel: SSH or Plink with port forwarding (-R, -L, -D), Chisel with a reverse channel, ngrok or cloudflared. Intruders wrap their traffic in an allowed protocol to get past the firewall, usually by opening an outbound connection from a compromised device and exposing an internal service such as RDP or a SOCKS proxy through it. From outside they then reach systems that were never directly on the internet.",
+    "kql": "let lookback = 1d;\nlet sshForward = @\"\\s-[A-Za-z]{0,4}[RLD]\\s*(\\S+:)?\\d{1,5}(:\\S+:\\d{1,5})?(\\s|$)\";\nlet chiselReverse = @\"(?i)\\sclient\\s.*\\sR:(\\d|socks)\";\nDeviceProcessEvents\n| where Timestamp > ago(lookback)\n| extend Tunnel = case(\n    FileName in~ (\"ssh.exe\", \"ssh\", \"plink.exe\") and ProcessCommandLine matches regex sshForward, \"ssh-port-forward\",\n    ProcessCommandLine matches regex chiselReverse, \"chisel-reverse\",\n    FileName in~ (\"ngrok.exe\", \"ngrok\"), \"ngrok\",\n    FileName in~ (\"cloudflared.exe\", \"cloudflared\") and ProcessCommandLine has \"tunnel\", \"cloudflared\",\n    \"\")\n| where isnotempty(Tunnel)\n| project Timestamp, DeviceName, Tunnel, FileName, FolderPath, ProcessCommandLine,\n    AccountName, InitiatingProcessFileName, InitiatingProcessCommandLine\n| sort by Timestamp desc",
+    "tags": [
+      "command-and-control",
+      "tunneling",
+      "ssh",
+      "port-forwarding",
+      "ngrok",
+      "cloudflared",
+      "command-line",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1572/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table",
+      "https://learn.microsoft.com/en-us/kusto/query/matches-regex-operator"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The SSH switches are case-sensitive (-l is the login name, -L the forwarding). matches regex is case-sensitive unless the pattern sets (?i), and the SSH pattern deliberately does not. FP: administrators and developers forward ports over SSH, mostly on Linux servers and developer workstations, and ngrok and cloudflared are common in development; this use hangs on a few accounts and devices and can be excluded by AccountName or DeviceName. What remains is the tunnel from a server or under an account that otherwise builds none, and any tunnel whose parent process is a service or a script. This is a hunting query; a detection would need a baseline per device and account. A renamed tool slips through, except Chisel, which is recognised by its command line; ProcessVersionInfoOriginalFileName could close that gap, but its values for these tools have not been checked. Forwardings from a configuration file (~/.ssh/config, a saved PuTTY session) do not appear on the command line. DNS tunnels and HTTP tunnels without a tool of their own need network data and are not covered. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1552.004-001",
+    "technique_id": "T1552.004",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents",
+      "DeviceFileEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "Certificate Exported with its Private Key by Command or by a Web Server Process",
+    "description": "Detects two traces of a certificate export that includes the private key: a command that exports a certificate as PFX (certutil -exportPFX, Export-PfxCertificate), or a new .pfx or .p12 file written by the web server worker process, a shell or certutil. With the key an intruder can pose as the service or server later, even after the vulnerability that let them in has been closed. The export under the web server account, with w3wp.exe as process or parent, or into a directory reachable over the web is the case to look at first.",
+    "kql": "let lookback = 1d;\nlet writers = dynamic([\"w3wp.exe\", \"cmd.exe\", \"powershell.exe\", \"pwsh.exe\", \"certutil.exe\"]);\nlet commands =\n    DeviceProcessEvents\n    | where Timestamp > ago(lookback)\n    | where (FileName =~ \"certutil.exe\" and ProcessCommandLine has \"exportpfx\")\n        or (FileName in~ (\"powershell.exe\", \"pwsh.exe\") and ProcessCommandLine contains \"Export-PfxCertificate\")\n    | project Timestamp, DeviceId, DeviceName, Signal = \"export-command\",\n        Process = FileName, CommandLine = ProcessCommandLine,\n        Parent = InitiatingProcessFileName, Account = AccountName,\n        KeyFile = \"\", KeyFolder = \"\";\nlet files =\n    DeviceFileEvents\n    | where Timestamp > ago(lookback)\n    | where ActionType == \"FileCreated\"\n    | where FileName endswith \".pfx\" or FileName endswith \".p12\"\n    | where InitiatingProcessFileName in~ (writers)\n    | project Timestamp, DeviceId, DeviceName, Signal = \"key-file-written\",\n        Process = InitiatingProcessFileName, CommandLine = InitiatingProcessCommandLine,\n        Parent = InitiatingProcessParentFileName, Account = InitiatingProcessAccountName,\n        KeyFile = FileName, KeyFolder = FolderPath;\nunion commands, files\n| sort by Timestamp desc",
+    "tags": [
+      "credential-access",
+      "unsecured-credentials",
+      "private-keys",
+      "certificate",
+      "certutil",
+      "iis",
+      "server"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1552/004/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table",
+      "https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The Microsoft Security blog post in the references reports injected code on a web server exporting a certificate with its private key and names no command or path for it; the commands and file extensions here are this rule's reading of that behaviour. FP: administrators export certificates when renewing them, moving a service or feeding a load balancer, usually by hand and rarely; automatic certificate management writes PFX files regularly and can be excluded by Account or by path. The rule covers the export through built-in tools and files. Injected code in the worker process that returns the key in its response without writing a file or starting a process is not visible here. Machine keys of ASP.NET sit in web.config or in the registry; reading them is not covered. Other formats (.pem, .key) and other tools are not in the list. The ActionType value FileCreated is not on the schema page, only in the schema reference in the portal. The rule runs on all devices; restricting it to servers needs DeviceInfo. Kept separate from KQL-T1552-001, which looks for passwords on the command line. To use the query as a custom detection, add ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1129-002",
+    "technique_id": "T1129",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceImageLoadEvents",
+      "DeviceFileEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "Freshly Written DLL Loaded from a User-Writable Directory by a Process Elsewhere",
+    "description": "Finds a DLL that is created in a directory users can write to and loaded on the same device within 15 minutes by a process that does not live in that directory. Intruders run their code as a library inside another process instead of as a program of its own, so the process list shows only the name of the loading program. Whatever is loaded this way on more than two devices on the same day counts as software distribution and drops out; libraries built by the compilers of the .NET runtime are excluded because PowerShell and .NET produce them all the time.",
+    "kql": "let lookback = 1d;\nlet loadWindow = 15m;\nlet maxDevices = 2;\nlet compilers = dynamic([\"csc.exe\", \"vbc.exe\", \"cvtres.exe\"]);\nlet dropped =\n    DeviceFileEvents\n    | where Timestamp > ago(lookback)\n    | where ActionType in (\"FileCreated\", \"FileRenamed\")\n    | where FileName endswith \".dll\"\n    | where FolderPath matches regex @\"(?i)^[a-z]:\\\\(users|programdata|perflogs|windows\\\\temp)\\\\\"\n    | where isnotempty(SHA1)\n    | where InitiatingProcessFileName !in~ (compilers)\n    | project DeviceId, SHA1, DropTime = Timestamp, DroppedBy = InitiatingProcessFileName;\nDeviceImageLoadEvents\n| where Timestamp > ago(lookback)\n| where isnotempty(SHA1)\n| where FolderPath matches regex @\"(?i)^[a-z]:\\\\(users|programdata|perflogs|windows\\\\temp)\\\\\"\n| extend ModuleDir = tolower(iff(FolderPath endswith strcat(\"\\\\\", FileName),\n    substring(FolderPath, 0, strlen(FolderPath) - strlen(FileName) - 1), FolderPath))\n| extend HostDir = tolower(iff(InitiatingProcessFolderPath endswith strcat(\"\\\\\", InitiatingProcessFileName),\n    substring(InitiatingProcessFolderPath, 0, strlen(InitiatingProcessFolderPath) - strlen(InitiatingProcessFileName) - 1),\n    InitiatingProcessFolderPath))\n| where ModuleDir != HostDir\n| join kind=inner dropped on DeviceId, SHA1\n| where Timestamp between (DropTime .. loadWindow)\n| summarize\n    Devices = dcount(DeviceId),\n    DeviceList = make_set(DeviceName, 20),\n    LoadedBy = make_set(InitiatingProcessFileName, 5),\n    LoadedByCommandLine = make_set(InitiatingProcessCommandLine, 5),\n    Paths = make_set(FolderPath, 5),\n    Droppers = make_set(DroppedBy, 5),\n    Accounts = make_set(InitiatingProcessAccountName, 5),\n    FirstLoad = min(Timestamp),\n    LastLoad = max(Timestamp)\n    by SHA1, FileName\n| where Devices <= maxDevices\n| sort by Devices asc, FirstLoad desc",
+    "tags": [
+      "execution",
+      "shared-modules",
+      "dll",
+      "image-load",
+      "suspicious-path",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1129/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceimageloadevents-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "FP: installers and updaters unpack libraries into a temporary directory and load them at once, and developer machines build and load their own DLLs all day. Distribution to many devices drops out through maxDevices, a single installer on one device does not; exclude known installers by Droppers and developer machines by device. What remains is the DLL that a script, an Office program or a built-in tool such as rundll32.exe has just dropped and loads. A program loading a DLL from its own directory is the side-loading case (T1574.001) and not this rule. The ActionType values FileCreated and FileRenamed are not on the schema page, only in the schema reference in the portal. The schema pages describe FolderPath and InitiatingProcessFolderPath as the folder containing the file without saying whether the file name is part of it; the query strips the name when it stands at the end and works with both forms, which has not been checked on an event. Whether the sensor reports every module load is not documented. The join runs over SHA1 because the schema pages call SHA256 usually not populated. Loading from a network share (UNC path) is not covered, nor are directories outside the four named. The exclusion of csc.exe, vbc.exe and cvtres.exe is a blind spot: a library built on the device with csc.exe drops out. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1012-002",
+    "technique_id": "T1012",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "low",
+    "title": "Burst of Registry Queries from a New Device, Account and Parent Process",
+    "description": "Finds an account that issues five or more distinct registry queries on a device within ten minutes through reg.exe or PowerShell, where this combination of device, account and calling process did not do so in the preceding 14 days. Intruders read the registry after the first foothold to size up the system: which software is installed, which protection runs and how it is set, where the device connected by remote access. The OfInterest column counts the queries on keys typical for this reconnaissance; it sorts the result and does not filter it.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet window = 10m;\nlet minQueries = 5;\nlet keysOfInterest = dynamic([\"Uninstall\", \"Defender\", \"Lsa\", \"MachineGuid\", \"Terminal\", \"Winlogon\"]);\nlet bursts =\n    DeviceProcessEvents\n    | where Timestamp > ago(baseline)\n    | where (FileName =~ \"reg.exe\" and ProcessCommandLine has \"query\")\n        or (FileName in~ (\"powershell.exe\", \"pwsh.exe\")\n            and (ProcessCommandLine contains \"Get-ItemProperty\" or ProcessCommandLine contains \"Get-ChildItem\")\n            and (ProcessCommandLine contains \"HKLM:\" or ProcessCommandLine contains \"HKCU:\"\n                or ProcessCommandLine contains \"Registry::\"))\n    | summarize\n        Queries = dcount(ProcessCommandLine),\n        OfInterest = dcountif(ProcessCommandLine, ProcessCommandLine has_any (keysOfInterest)),\n        Commands = make_set(ProcessCommandLine, 20),\n        FirstSeen = min(Timestamp),\n        LastSeen = max(Timestamp)\n        by DeviceId, DeviceName, AccountDomain, AccountName, InitiatingProcessFileName, bin(Timestamp, window)\n    | where Queries >= minQueries;\nlet known =\n    bursts\n    | where Timestamp < ago(lookback)\n    | distinct DeviceId, AccountName, InitiatingProcessFileName;\nbursts\n| where Timestamp >= ago(lookback)\n| join kind=leftanti known on DeviceId, AccountName, InitiatingProcessFileName\n| project FirstSeen, LastSeen, DeviceName, AccountDomain, AccountName, InitiatingProcessFileName,\n    Queries, OfInterest, Commands\n| sort by OfInterest desc, Queries desc",
+    "tags": [
+      "discovery",
+      "registry",
+      "reconnaissance",
+      "command-line",
+      "powershell",
+      "baseline",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1012/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceregistryevents-table"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Threshold and window are starting values. FP: agents for inventory and software distribution, vulnerability scanners, installation and logon scripts and troubleshooting by the helpdesk query the registry the same way; recurring activity drops out through the baseline, and a newly rolled-out tool shows up once per device and can be excluded by InitiatingProcessFileName. What remains is a run of queries under a user account from a shell that otherwise issues none. Only the command line is visible: DeviceRegistryEvents records the creation and modification of registry entries, not reads. Programs that read the registry through the system interface without starting reg.exe or PowerShell are not seen, nor are PowerShell queries from a running session or a script file. When inventory runs under the same account and calling process as the intruder (for example cmd.exe under the system account), the baseline hides the intruder. Slow querying stays below the threshold. reg.exe with save or export on the SAM, SYSTEM or SECURITY hives is credential theft and does not belong to this rule. The existing surveys KQL-T1082-002 and KQL-T1083-002 cover other discovery commands and no registry queries. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1574.001-001",
+    "technique_id": "T1574.001",
+    "additional_technique_ids": [
+      "T1574"
+    ],
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceImageLoadEvents",
+      "DeviceFileCertificateInfo"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "Signed Program in a User-Writable Directory Loads an Untrusted DLL from the Same Directory",
+    "description": "Detects a program with a valid, trusted signature that runs from a directory users can write to and loads from that same directory a DLL for which no trusted signature is known. Intruders bring a genuine signed program of a known vendor, place it in such a directory and put their own DLL next to it under the name the program loads at start, so their code runs inside the signed process and under its name. A DLL seen this way on more than two devices counts as part of a widespread application and drops out.",
+    "kql": "let lookback = 1d;\nlet certificateWindow = 30d;\nlet maxDevices = 2;\nlet trusted =\n    DeviceFileCertificateInfo\n    | where Timestamp > ago(certificateWindow)\n    | where IsSigned == true and IsTrusted == true\n    | summarize arg_max(Timestamp, Signer) by SHA1\n    | project SHA1, Signer;\nDeviceImageLoadEvents\n| where Timestamp > ago(lookback)\n| where FileName endswith \".dll\"\n| where isnotempty(SHA1) and isnotempty(InitiatingProcessSHA1)\n| where InitiatingProcessFolderPath matches regex @\"(?i)^[a-z]:\\\\(users|programdata|perflogs|windows\\\\temp)\\\\\"\n| extend ModuleDir = tolower(iff(FolderPath endswith strcat(\"\\\\\", FileName),\n    substring(FolderPath, 0, strlen(FolderPath) - strlen(FileName) - 1), FolderPath))\n| extend HostDir = tolower(iff(InitiatingProcessFolderPath endswith strcat(\"\\\\\", InitiatingProcessFileName),\n    substring(InitiatingProcessFolderPath, 0, strlen(InitiatingProcessFolderPath) - strlen(InitiatingProcessFileName) - 1),\n    InitiatingProcessFolderPath))\n| where ModuleDir == HostDir\n| join kind=inner (trusted | project InitiatingProcessSHA1 = SHA1, HostSigner = Signer) on InitiatingProcessSHA1\n| join kind=leftanti trusted on SHA1\n| summarize\n    Devices = dcount(DeviceId),\n    DeviceList = make_set(DeviceName, 20),\n    Hosts = make_set(InitiatingProcessFileName, 5),\n    HostSigners = make_set(HostSigner, 5),\n    Directories = make_set(HostDir, 5),\n    Accounts = make_set(InitiatingProcessAccountName, 5),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by SHA1, FileName\n| where Devices <= maxDevices\n| sort by Devices asc, FirstSeen desc",
+    "tags": [
+      "stealth",
+      "hijack-execution-flow",
+      "dll-side-loading",
+      "dll",
+      "image-load",
+      "code-signing",
+      "suspicious-path"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1574/001/",
+      "https://attack.mitre.org/techniques/T1574/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceimageloadevents-table",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefilecertificateinfo-table"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "FP: applications that install per user into the profile, portable tools and programs of small vendors ship a signed program with unsigned libraries. Widespread ones drop out through maxDevices, a single tool on one device does not; exclude known cases by HostSigners together with the directory. What remains is the signed program of a large vendor that sits alone with a foreign DLL in a folder such as ProgramData or Users\\Public. The rule covers one path of Hijack Execution Flow, the DLL placed next to a program; service paths, the search path and COR_PROFILER are not covered. The other case, a process loading a freshly written DLL from a directory that is not its own, belongs to Shared Modules (T1129). The image load table carries no signature data; for the program and for the DLL it comes over SHA1 from DeviceFileCertificateInfo, which is built from periodic checks on the endpoint: if the entry for a signed DLL is missing, the rule takes the DLL for unsigned, and if the entry for the program is missing, the rule finds nothing. IsTrusted is the result of WinVerifyTrust. The schema pages describe FolderPath and InitiatingProcessFolderPath as the folder containing the file without saying whether the file name is part of it; the query strips the name when it stands at the end and works with both forms, which has not been checked on an event. Whether the sensor reports every module load is not documented. A DLL with a stolen but valid certificate drops out. Directories outside the four named are not covered. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
