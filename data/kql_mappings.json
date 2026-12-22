@@ -3149,5 +3149,36 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "Requires Microsoft Graph activity logs sent to the workspace through the Microsoft Entra diagnostic settings (Microsoft Entra ID P1 or P2). The table is large; check the cost before turning it on. The threshold (100 requests in ten minutes) and the list of collections are starting values. FP: new applications for synchronisation, access governance, backup or reporting read the whole directory on their first run, and so does an administrator who runs a script against Graph for the first time; both appear once and then drop out through the baseline. Exclude known applications by AppId. Batched requests ($batch) share one OperationId; whether each part appears with its own RequestUri has not been checked. Slow enumeration stays below the threshold. Static review only: table and columns checked against the Microsoft Learn schema page, operators against the KQL reference; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1087.002-001",
+    "technique_id": "T1087.002",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Identity",
+    "log_sources": [
+      "IdentityQueryEvents"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "Domain Account Enumeration at the Domain Controller by a New Device and Account",
+    "description": "Detects a device and account that enumerate all domain users, or query 50 or more distinct users and groups, within one hour, where this pair did nothing of the kind in the preceding 14 days. Intruders map the accounts, groups and administrators of a domain shortly after the first foothold, with built-in commands or with a collector that reads the whole directory in one pass. The rule reads the queries where they arrive, at the domain controller, so it also fires when the tool carries no known name or the querying device runs no endpoint sensor.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet window = 1h;\nlet minTargets = 50;\nlet accountQueries = dynamic([\"EnumerateUsers\", \"QueryUser\", \"QueryGroup\"]);\nlet known =\n    IdentityQueryEvents\n    | where Timestamp between (ago(baseline) .. ago(lookback))\n    | where QueryType in (accountQueries)\n    | summarize\n        Enumerations = countif(QueryType == \"EnumerateUsers\"),\n        Targets = dcount(QueryTarget)\n        by DeviceName, AccountName, bin(Timestamp, window)\n    | where Enumerations > 0 or Targets >= minTargets\n    | distinct DeviceName, AccountName;\nIdentityQueryEvents\n| where Timestamp > ago(lookback)\n| where QueryType in (accountQueries)\n| summarize\n    Enumerations = countif(QueryType == \"EnumerateUsers\"),\n    Targets = dcount(QueryTarget),\n    Sample = make_set(QueryTarget, 20),\n    QueryTypes = make_set(QueryType, 5),\n    Protocols = make_set(Protocol, 5),\n    DomainControllers = make_set(DestinationDeviceName, 5),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by DeviceName, IPAddress, AccountName, AccountDomain, bin(Timestamp, window)\n| where Enumerations > 0 or Targets >= minTargets\n| join kind=leftanti known on DeviceName, AccountName\n| sort by Targets desc",
+    "tags": [
+      "discovery",
+      "account-discovery",
+      "domain-account",
+      "active-directory",
+      "enumeration",
+      "baseline"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1087/002/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-identityqueryevents-table"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Requires Microsoft Defender for Identity with sensors on the domain controllers. The threshold of 50 targets and the one-hour window are starting values. FP: identity management servers, directory synchronisation, inventory, helpdesk tools and vulnerability scanners read the directory the same way; they show up once and then drop out through the baseline, and known systems can be excluded by DeviceName or AccountName. The schema page names QueryGroup, QueryUser and EnumerateUsers only as examples of QueryType; the full list is in the schema reference in the portal, and an enumeration of groups probably has a value of its own that is missing from the list. LDAP queries carry their filter in the Query column, which the rule does not evaluate. When the sensor cannot resolve the address, DeviceName is empty and all such devices collapse into one baseline entry; group by IPAddress then. Slow enumeration stays below the threshold. Kept separate from KQL-T1087-002, which looks at discovery commands on the endpoint. To use the query as a custom detection, add ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]

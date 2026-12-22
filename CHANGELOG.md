@@ -9,6 +9,8 @@ sections below mirror the commit history.
 
 ### Added
 
+- **Further KQL mappings for techniques that had none** in `public/data/kql_mappings.json` (mirrored to `data/kql_mappings.json`). None is promoted to `production`; each carries a tuning note stating that it was reviewed statically against the Microsoft Learn schema, parsed against that schema with the Kusto language library and not run against a tenant.
+  - `KQL-T1087.002-001` (T1087.002 Domain Account): a device and account enumerating all domain users, or querying 50 or more users and groups within an hour, with nothing of the kind in the preceding 14 days. `IdentityQueryEvents`, detection, `experimental`.
 - **Five more KQL mappings for techniques that had none** in `public/data/kql_mappings.json` (mirrored to `data/kql_mappings.json`). None is promoted to `production`; each carries a tuning note stating that it was reviewed statically against the Microsoft Learn schema and operator reference and not run against a tenant.
   - `KQL-T1567.002-001` (T1567.002 Exfiltration to Cloud Storage): first connection of a device and non-browser process to a file storage or transfer service in 14 days. `DeviceNetworkEvents`, detection, `experimental`.
   - `KQL-T1074-001` (T1074 Data Staged): a process creating 100 or more documents within ten minutes in ProgramData, Users\Public, PerfLogs, Windows\Temp and similar directories. `DeviceFileEvents`, detection, `experimental`.
