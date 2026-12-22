@@ -3212,5 +3212,36 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "IsTrusted is the result of WinVerifyTrust and does not separate a forged signature from an expired certificate or an unknown root, so this is a hunting query: before it can serve as a detection it needs a list of known issuers or a restriction to Signer values that name a large vendor. FP: in-house software signed with an internal certificate whose root is missing on the device, older programs with an expired certificate and no timestamp, and tools of small vendors with a self-issued certificate; they run on many devices and stay the same for weeks and can be excluded by Signer or SHA1. What remains is the file that runs on one or a few devices and carries the name of a known vendor. Whether a file with a copied, unverifiable signature appears as IsSigned == true has not been checked on an event. The certificate table is built from periodic checks on the endpoint; for a file that exists only briefly the entry can be missing. Loaded modules (DLL) are not covered, only started processes. Kept separate from KQL-T1036-001 and KQL-T1036.005-001, which look at name and path. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1048.003-001",
+    "technique_id": "T1048.003",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceNetworkEvents"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "First-Time FTP Connection to a Public Address from a Device and Process",
+    "description": "Detects a process that opens a connection from a device to a public address on the FTP port where this pair of device and process did not do so in the preceding 14 days. Intruders move collected data out over a protocol without encryption, separate from their command channel; FTP with a built-in client, a client they bring along or a script is the most common form. Servers that deliver over FTP regularly drop out through the baseline.",
+    "kql": "let lookback = 1d;\nlet baseline = 14d;\nlet clearTextPorts = dynamic([21]);\nlet known =\n    DeviceNetworkEvents\n    | where Timestamp between (ago(baseline) .. ago(lookback))\n    | where ActionType == \"ConnectionSuccess\"\n    | where RemotePort in (clearTextPorts) and RemoteIPType == \"Public\"\n    | distinct DeviceId, InitiatingProcessFileName;\nDeviceNetworkEvents\n| where Timestamp > ago(lookback)\n| where ActionType == \"ConnectionSuccess\"\n| where RemotePort in (clearTextPorts) and RemoteIPType == \"Public\"\n| summarize\n    Connections = count(),\n    Destinations = make_set(RemoteIP, 10),\n    Urls = make_set(RemoteUrl, 10),\n    CommandLines = make_set(InitiatingProcessCommandLine, 5),\n    Accounts = make_set(InitiatingProcessAccountName, 5),\n    FirstSeen = min(Timestamp),\n    LastSeen = max(Timestamp)\n    by DeviceId, DeviceName, InitiatingProcessFileName, InitiatingProcessFolderPath\n| join kind=leftanti known on DeviceId, InitiatingProcessFileName\n| sort by Connections desc",
+    "tags": [
+      "exfiltration",
+      "alternative-protocol",
+      "ftp",
+      "network",
+      "baseline"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1048/003/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicenetworkevents-table",
+      "https://learn.microsoft.com/en-us/defender-endpoint/investigate-behind-proxy"
+    ],
+    "last_tested": "2026-12-22",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "FP: an administrator fetching firmware or drivers from a vendor server for the first time, a newly set-up data exchange with a partner and scanners probing targets on the internet; they show up once and then drop out through the baseline, and known destinations can be excluded by RemoteIP. What remains is the first upload from a workstation or a server that otherwise speaks no FTP. The table carries neither volume nor direction: the rule sees the connection, not the upload, and whether data left shows at the firewall (KQL-T1048-001). Only the control channel on port 21 is covered; active FTP data channels on high ports and servers on another port slip through. SMTP on port 25 and HTTP on port 80 belong to the technique but are left out, because the port does not say whether the session is encrypted and HTTP would be too noisy; the port list can be extended. Behind a proxy the destination is the proxy and the rule sees nothing. The value ConnectionSuccess is documented in the Microsoft Learn article on connections behind forward proxies. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
