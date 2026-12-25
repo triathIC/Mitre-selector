@@ -1,0 +1,57 @@
+{
+  "mapping_id": "KQL-T1078.004-002",
+  "kql_sha256": "6f7de8e4ae9802b23f0709501aa35c0320791bf2446f51cd5bc7a6ced4fba571",
+  "anchor": "1d",
+  "summary": "Five or more sign-ins of one user blocked by Conditional Access within one calendar day (UTC).",
+  "tables": [
+    {
+      "name": "SigninLogs",
+      "schema": "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/signinlogs",
+      "columns": {"TimeGenerated":"datetime","UserPrincipalName":"string","IPAddress":"string","AppDisplayName":"string","ConditionalAccessStatus":"string","ConditionalAccessPolicies":"dynamic"},
+      "rows": [
+        {"note":"stolen password, blocked by Conditional Access: attempt 1 of 5 within one day","kind":"attack","outcome":"hit","values":{"TimeGenerated":"540m","UserPrincipalName":"anna@example.com","IPAddress":"203.0.113.24","AppDisplayName":"Azure Portal","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"stolen password, blocked by Conditional Access: attempt 2 of 5 within one day","kind":"attack","outcome":"hit","values":{"TimeGenerated":"541m","UserPrincipalName":"anna@example.com","IPAddress":"203.0.113.24","AppDisplayName":"Office 365 Exchange Online","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"stolen password, blocked by Conditional Access: attempt 3 of 5 within one day","kind":"attack","outcome":"hit","values":{"TimeGenerated":"542m","UserPrincipalName":"anna@example.com","IPAddress":"203.0.113.24","AppDisplayName":"Azure Portal","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"stolen password, blocked by Conditional Access: attempt 4 of 5 within one day","kind":"attack","outcome":"hit","values":{"TimeGenerated":"543m","UserPrincipalName":"anna@example.com","IPAddress":"203.0.113.24","AppDisplayName":"Office 365 Exchange Online","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"stolen password, blocked by Conditional Access: attempt 5 of 5 within one day","kind":"attack","outcome":"hit","values":{"TimeGenerated":"544m","UserPrincipalName":"anna@example.com","IPAddress":"203.0.113.24","AppDisplayName":"Azure Portal","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"six attempts in two minutes around midnight UTC: attempt 1, last minute of the day","kind":"attack","outcome":"gap","values":{"TimeGenerated":"1439m","UserPrincipalName":"carla@example.com","IPAddress":"203.0.113.80","AppDisplayName":"Azure Portal","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"six attempts in two minutes around midnight UTC: attempt 2, last minute of the day","kind":"attack","outcome":"gap","values":{"TimeGenerated":"1439m","UserPrincipalName":"carla@example.com","IPAddress":"203.0.113.80","AppDisplayName":"Azure Portal","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"six attempts in two minutes around midnight UTC: attempt 3, last minute of the day","kind":"attack","outcome":"gap","values":{"TimeGenerated":"1439m","UserPrincipalName":"carla@example.com","IPAddress":"203.0.113.80","AppDisplayName":"Azure Portal","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"six attempts in two minutes around midnight UTC: attempt 4, first minute of the next day","kind":"attack","outcome":"gap","values":{"TimeGenerated":"1441m","UserPrincipalName":"carla@example.com","IPAddress":"203.0.113.80","AppDisplayName":"Azure Portal","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"six attempts in two minutes around midnight UTC: attempt 5, first minute of the next day","kind":"attack","outcome":"gap","values":{"TimeGenerated":"1441m","UserPrincipalName":"carla@example.com","IPAddress":"203.0.113.80","AppDisplayName":"Azure Portal","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"six attempts in two minutes around midnight UTC: attempt 6, first minute of the next day","kind":"attack","outcome":"gap","values":{"TimeGenerated":"1441m","UserPrincipalName":"carla@example.com","IPAddress":"203.0.113.80","AppDisplayName":"Azure Portal","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"a traveller blocked by the device policy: 1 of 4, below the threshold of five","kind":"benign","outcome":"quiet","values":{"TimeGenerated":"600m","UserPrincipalName":"ben@example.com","IPAddress":"198.51.100.61","AppDisplayName":"Microsoft Teams","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"a traveller blocked by the device policy: 2 of 4, below the threshold of five","kind":"benign","outcome":"quiet","values":{"TimeGenerated":"630m","UserPrincipalName":"ben@example.com","IPAddress":"198.51.100.61","AppDisplayName":"Microsoft Teams","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"a traveller blocked by the device policy: 3 of 4, below the threshold of five","kind":"benign","outcome":"quiet","values":{"TimeGenerated":"660m","UserPrincipalName":"ben@example.com","IPAddress":"198.51.100.61","AppDisplayName":"Microsoft Teams","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"a traveller blocked by the device policy: 4 of 4, below the threshold of five","kind":"benign","outcome":"quiet","values":{"TimeGenerated":"690m","UserPrincipalName":"ben@example.com","IPAddress":"198.51.100.61","AppDisplayName":"Microsoft Teams","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"ordinary sign-in that passes Conditional Access: 1 of 5","kind":"benign","outcome":"quiet","values":{"TimeGenerated":"480m","UserPrincipalName":"dev@example.com","IPAddress":"192.0.2.15","AppDisplayName":"Microsoft Teams","ConditionalAccessStatus":"success","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"success"}]}},
+        {"note":"ordinary sign-in that passes Conditional Access: 2 of 5","kind":"benign","outcome":"quiet","values":{"TimeGenerated":"540m","UserPrincipalName":"dev@example.com","IPAddress":"192.0.2.15","AppDisplayName":"Microsoft Teams","ConditionalAccessStatus":"success","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"success"}]}},
+        {"note":"ordinary sign-in that passes Conditional Access: 3 of 5","kind":"benign","outcome":"quiet","values":{"TimeGenerated":"600m","UserPrincipalName":"dev@example.com","IPAddress":"192.0.2.15","AppDisplayName":"Microsoft Teams","ConditionalAccessStatus":"success","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"success"}]}},
+        {"note":"ordinary sign-in that passes Conditional Access: 4 of 5","kind":"benign","outcome":"quiet","values":{"TimeGenerated":"660m","UserPrincipalName":"dev@example.com","IPAddress":"192.0.2.15","AppDisplayName":"Microsoft Teams","ConditionalAccessStatus":"success","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"success"}]}},
+        {"note":"ordinary sign-in that passes Conditional Access: 5 of 5","kind":"benign","outcome":"quiet","values":{"TimeGenerated":"720m","UserPrincipalName":"dev@example.com","IPAddress":"192.0.2.15","AppDisplayName":"Microsoft Teams","ConditionalAccessStatus":"success","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"success"}]}},
+        {"note":"a reporting script that a new policy blocks every ten minutes: 1 of 6","kind":"benign","outcome":"false hit","values":{"TimeGenerated":"120m","UserPrincipalName":"svc-report@example.com","IPAddress":"192.0.2.40","AppDisplayName":"Microsoft Graph PowerShell","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"a reporting script that a new policy blocks every ten minutes: 2 of 6","kind":"benign","outcome":"false hit","values":{"TimeGenerated":"130m","UserPrincipalName":"svc-report@example.com","IPAddress":"192.0.2.40","AppDisplayName":"Microsoft Graph PowerShell","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"a reporting script that a new policy blocks every ten minutes: 3 of 6","kind":"benign","outcome":"false hit","values":{"TimeGenerated":"140m","UserPrincipalName":"svc-report@example.com","IPAddress":"192.0.2.40","AppDisplayName":"Microsoft Graph PowerShell","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"a reporting script that a new policy blocks every ten minutes: 4 of 6","kind":"benign","outcome":"false hit","values":{"TimeGenerated":"150m","UserPrincipalName":"svc-report@example.com","IPAddress":"192.0.2.40","AppDisplayName":"Microsoft Graph PowerShell","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"a reporting script that a new policy blocks every ten minutes: 5 of 6","kind":"benign","outcome":"false hit","values":{"TimeGenerated":"160m","UserPrincipalName":"svc-report@example.com","IPAddress":"192.0.2.40","AppDisplayName":"Microsoft Graph PowerShell","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}},
+        {"note":"a reporting script that a new policy blocks every ten minutes: 6 of 6","kind":"benign","outcome":"false hit","values":{"TimeGenerated":"170m","UserPrincipalName":"svc-report@example.com","IPAddress":"192.0.2.40","AppDisplayName":"Microsoft Graph PowerShell","ConditionalAccessStatus":"failure","ConditionalAccessPolicies":[{"displayName":"Require compliant device","result":"failure"}]}}
+      ]
+    }
+  ],
+  "expect": {
+    "rows": 2,
+    "present": [
+      {"UserPrincipalName":"anna@example.com","FailureCount":5},
+      {"UserPrincipalName":"svc-report@example.com","FailureCount":6}
+    ],
+    "absent": [
+      {"UserPrincipalName":"carla@example.com"},
+      {"UserPrincipalName":"ben@example.com"},
+      {"UserPrincipalName":"dev@example.com"}
+    ]
+  },
+  "gaps": [
+    "The count runs per calendar day in UTC. Attempts that straddle midnight fall into two days and can stay below the threshold in both.",
+    "A blocked service account or script is reported like an attack; the rule does not tell the two apart."
+  ]
+}
