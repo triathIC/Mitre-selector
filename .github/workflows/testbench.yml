@@ -1,0 +1,23 @@
+# .github/workflows/testbench.yml
+# Checks the test bench cases (testbench/cases/) for form and against the rule
+# text they were written for. Runs no KQL. See testbench/README.md.
+name: testbench
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: Test bench cases
+        run: npm run test:bench

@@ -15,7 +15,9 @@
     "preview": "vite preview",
     "generate-mitre-data": "npx tsx scripts/generate-mitre-data.ts",
     "update-mitre": "bash scripts/update-mitre.sh",
-    "test:bundle": "tsx scripts/check-mitre-bundle.ts"
+    "test:bundle": "tsx scripts/check-mitre-bundle.ts",
+    "test:bench": "tsx scripts/testbench.ts check",
+    "testbench": "tsx scripts/testbench.ts"
   },
   "dependencies": {
     "@triathic/mke-core": "0.1.0",

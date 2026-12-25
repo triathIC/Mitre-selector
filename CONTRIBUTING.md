@@ -30,6 +30,13 @@ KQL detection and hunting queries are the core of this project. Contributions we
 | `CommonSecurityLog` | Common Event Format (CEF) via AMA |
 | `EmailEvents`, `EmailAttachmentInfo` | Microsoft Defender for Office 365 |
 
+### Test bench (optional)
+
+A rule can carry a test bench case: invented log rows and the result the rule should
+return on them. It shows hits, false hits and gaps without a tenant. See
+[`testbench/README.md`](testbench/README.md). If you change the `kql` of a rule that
+has a case, `npm run test:bench` fails until the case is reviewed against the new text.
+
 ## Mapping ID convention
 
 Format: `KQL-{technique_id}-{3-digit-sequence}`

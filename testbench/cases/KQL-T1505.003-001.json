@@ -1,0 +1,45 @@
+{
+  "mapping_id": "KQL-T1505.003-001",
+  "kql_sha256": "108b3dbb948951a94c64e46200f9bd559587c5c996d0479d8ddc880091d9413b",
+  "anchor": "1h",
+  "summary": "A web server process starts a shell, or a shell started by a web server starts something else.",
+  "tables": [
+    {
+      "name": "DeviceProcessEvents",
+      "schema": "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table",
+      "columns": {"Timestamp":"datetime","DeviceName":"string","FileName":"string","ProcessCommandLine":"string","InitiatingProcessFileName":"string","InitiatingProcessParentFileName":"string","AccountName":"string"},
+      "rows": [
+        {"note":"IIS worker starts cmd.exe","kind":"attack","outcome":"hit","values":{"Timestamp":"5m","DeviceName":"web01.example.com","FileName":"cmd.exe","ProcessCommandLine":"cmd.exe /c whoami","InitiatingProcessFileName":"w3wp.exe","InitiatingProcessParentFileName":"svchost.exe","AccountName":"iis apppool\\shop"}},
+        {"note":"the shell started by the IIS worker starts a tool: matched through the parent","kind":"attack","outcome":"hit","values":{"Timestamp":"6m","DeviceName":"web01.example.com","FileName":"whoami.exe","ProcessCommandLine":"whoami /priv","InitiatingProcessFileName":"cmd.exe","InitiatingProcessParentFileName":"w3wp.exe","AccountName":"iis apppool\\shop"}},
+        {"note":"nginx on Linux starts sh","kind":"attack","outcome":"hit","values":{"Timestamp":"12m","DeviceName":"web02.example.com","FileName":"sh","ProcessCommandLine":"sh -c \"id; uname -a\"","InitiatingProcessFileName":"nginx","InitiatingProcessParentFileName":"systemd","AccountName":"www-data"}},
+        {"note":"IIS worker starts a tool directly, without a shell in between","kind":"attack","outcome":"gap","values":{"Timestamp":"20m","DeviceName":"web05.example.com","FileName":"whoami.exe","ProcessCommandLine":"whoami /priv","InitiatingProcessFileName":"w3wp.exe","InitiatingProcessParentFileName":"svchost.exe","AccountName":"iis apppool\\intranet"}},
+        {"note":"PHP-FPM is not in the list of web server processes","kind":"attack","outcome":"gap","values":{"Timestamp":"25m","DeviceName":"web03.example.com","FileName":"sh","ProcessCommandLine":"sh -c \"cat /etc/passwd\"","InitiatingProcessFileName":"php-fpm","InitiatingProcessParentFileName":"systemd","AccountName":"www-data"}},
+        {"note":"same as the first row, but two days before the anchor: outside the one-day lookback","kind":"attack","outcome":"gap","values":{"Timestamp":"-2d","DeviceName":"web06.example.com","FileName":"cmd.exe","ProcessCommandLine":"cmd.exe /c whoami","InitiatingProcessFileName":"w3wp.exe","InitiatingProcessParentFileName":"svchost.exe","AccountName":"iis apppool\\shop"}},
+        {"note":"console host that Windows starts next to cmd.exe: removed by the exclusion list","kind":"benign","outcome":"quiet","values":{"Timestamp":"6m","DeviceName":"web01.example.com","FileName":"conhost.exe","ProcessCommandLine":"conhost.exe 0xffffffff -ForceV1","InitiatingProcessFileName":"cmd.exe","InitiatingProcessParentFileName":"w3wp.exe","AccountName":"iis apppool\\shop"}},
+        {"note":"an administrator opens cmd.exe from the desktop","kind":"benign","outcome":"quiet","values":{"Timestamp":"30m","DeviceName":"ws07.example.com","FileName":"cmd.exe","ProcessCommandLine":"\"C:\\Windows\\System32\\cmd.exe\"","InitiatingProcessFileName":"explorer.exe","InitiatingProcessParentFileName":"userinit.exe","AccountName":"admin.lee"}},
+        {"note":"a web application that converts documents by calling a batch file","kind":"benign","outcome":"false hit","values":{"Timestamp":"40m","DeviceName":"app03.example.com","FileName":"cmd.exe","ProcessCommandLine":"cmd.exe /c \"D:\\Apps\\Convert\\topdf.bat\" 4711","InitiatingProcessFileName":"w3wp.exe","InitiatingProcessParentFileName":"svchost.exe","AccountName":"iis apppool\\convert"}}
+      ]
+    }
+  ],
+  "expect": {
+    "rows": 4,
+    "present": [
+      {"DeviceName":"web01.example.com","FileName":"cmd.exe","InitiatingProcessFileName":"w3wp.exe"},
+      {"DeviceName":"web01.example.com","FileName":"whoami.exe","InitiatingProcessFileName":"cmd.exe"},
+      {"DeviceName":"web02.example.com","FileName":"sh","InitiatingProcessFileName":"nginx"},
+      {"DeviceName":"app03.example.com","FileName":"cmd.exe"}
+    ],
+    "absent": [
+      {"FileName":"conhost.exe"},
+      {"DeviceName":"web05.example.com"},
+      {"DeviceName":"web03.example.com"},
+      {"DeviceName":"web06.example.com"},
+      {"DeviceName":"ws07.example.com"}
+    ]
+  },
+  "gaps": [
+    "A web server that starts a tool directly, without a shell, is not reported.",
+    "Web server processes outside the list (PHP-FPM, Node.js, Java application servers under java) are not reported.",
+    "A web application that legitimately calls a shell is reported like an attack; the tuning note names two such cases, others need an exclusion per environment."
+  ]
+}
