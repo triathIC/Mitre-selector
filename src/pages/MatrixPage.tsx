@@ -1,15 +1,19 @@
-import { Component, lazy, Suspense, useEffect, useMemo } from "react";
+import { Component, useEffect, useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { ClientOnly } from "vite-react-ssg";
 import { useAppContext } from "@/context/useAppContext";
 import { FilterBar } from "@/components/FilterBar";
 import { MatrixView } from "@/components/MatrixView";
+import { DetailPanel } from "@/components/DetailPanel";
 import { Seo, MAX_TOP_TECHNIQUES, type SeoTopTechnique } from "@/components/Seo";
 import type { DataStore } from "@triathic/mke-core";
 
-const DetailPanel = lazy(() =>
-  import("@/components/DetailPanel").then((m) => ({ default: m.DetailPanel }))
-);
+// DetailPanel is imported statically on purpose. It is the main content of the
+// pre-rendered /technique/:id pages. Behind lazy() and <Suspense> React could
+// only hydrate it once its chunk had arrived; any update before that (it
+// happens on every load slower than the local network) made React throw the
+// pre-rendered panel away and render it again from the "Loading…" fallback
+// (React error 421). The chunk was 11 kB.
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -125,15 +129,7 @@ export default function MatrixPage() {
         </main>
         {state.selectedTechniqueId && (
           <ErrorBoundary fallback={<div className="p-4 text-red-400">Detail panel error.</div>}>
-            <Suspense
-              fallback={
-                <div className="flex w-[576px] items-center justify-center border-l border-white/10 bg-surface-elevated text-gray-500">
-                  Loading…
-                </div>
-              }
-            >
-              <DetailPanel dataStore={dataStore} />
-            </Suspense>
+            <DetailPanel dataStore={dataStore} />
           </ErrorBoundary>
         )}
       </div>

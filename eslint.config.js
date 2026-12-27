@@ -40,5 +40,36 @@ export default tseslint.config(
       "security/detect-no-csrf-before-method-override": "error",
       "security/detect-possible-timing-attacks": "warn",
     },
+  },
+  {
+    // Every route is pre-rendered. A component behind React.lazy() can only be
+    // hydrated once its chunk has arrived; any update before that makes React
+    // drop the pre-rendered markup and render it again (React error 421).
+    // Import components statically. For something that must not be pre-rendered
+    // at all, use <ClientOnly> from vite-react-ssg.
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "react",
+              importNames: ["lazy"],
+              message:
+                "Pages are pre-rendered: lazy() makes React discard the pre-rendered markup when the chunk arrives late. Import the component statically.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "React",
+          property: "lazy",
+          message: "Pages are pre-rendered: import the component statically (see no-restricted-imports above).",
+        },
+      ],
+    },
   }
 );
