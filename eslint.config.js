@@ -6,7 +6,7 @@ import security from "eslint-plugin-security";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "dist-node", "node_modules", "data/*.json", "packages/*/dist"] },
+  { ignores: ["dist", "dist-node", "dist-server", "node_modules", "data/*.json", "packages/*/dist"] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.strictTypeChecked],
     files: ["**/*.{ts,tsx}"],
@@ -46,7 +46,7 @@ export default tseslint.config(
     // hydrated once its chunk has arrived; any update before that makes React
     // drop the pre-rendered markup and render it again (React error 421).
     // Import components statically. For something that must not be pre-rendered
-    // at all, use <ClientOnly> from vite-react-ssg.
+    // at all, use <ClientOnly> (src/components/ClientOnly.tsx).
     files: ["src/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": [

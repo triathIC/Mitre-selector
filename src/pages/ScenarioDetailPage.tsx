@@ -1,5 +1,5 @@
-import { Head } from "vite-react-ssg";
-import { Link, useParams } from "react-router-dom";
+import { Helmet as Head } from "react-helmet-async";
+import { Link, useParams } from "react-router";
 import { useMemo } from "react";
 import { getScenario } from "@/data/scenarios";
 import { useAppContext } from "@/context/useAppContext";

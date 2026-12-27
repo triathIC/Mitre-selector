@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import type { DataStore, KqlMapping } from "@triathic/mke-core";
 import { useAppContext } from "@/context/useAppContext";
 import { TechniqueHeader } from "./TechniqueHeader";
@@ -56,7 +56,7 @@ export function DetailPanel({ dataStore }: DetailPanelProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const handleClose = useCallback(() => {
-    navigate("/matrix");
+    void navigate("/matrix");
   }, [navigate]);
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export function DetailPanel({ dataStore }: DetailPanelProps) {
 
   const handleEscape = useCallback(
     (e: KeyboardEvent) => {
-      if (e.key === "Escape") navigate("/matrix");
+      if (e.key === "Escape") void navigate("/matrix");
     },
     [navigate]
   );
@@ -230,7 +230,7 @@ export function DetailPanel({ dataStore }: DetailPanelProps) {
                       <button
                         type="button"
                         onClick={() => {
-                          navigate(`/technique/${id}`);
+                          void navigate(`/technique/${id}`);
                         }}
                         className="text-left text-sm text-cyan-400 hover:underline focus:outline-none focus:ring-2 focus:ring-cyan-500"
                       >
