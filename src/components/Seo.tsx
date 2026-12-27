@@ -1,4 +1,4 @@
-import { Head } from "vite-react-ssg";
+import { Helmet as Head } from "react-helmet-async";
 import type { KqlMapping, MitreTechnique } from "@triathic/mke-core";
 
 const SITE_NAME = "MITRE ATT&CK KQL Explorer";

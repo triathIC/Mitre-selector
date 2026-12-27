@@ -1,4 +1,4 @@
-import { Outlet, useMatch, useParams } from "react-router-dom";
+import { Outlet, useMatch, useParams } from "react-router";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import { AppProvider } from "@/context/AppContext";

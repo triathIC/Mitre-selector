@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import type { DataStore, MitreTactic } from "@triathic/mke-core";
 import { useFilteredData } from "@/hooks/useFilteredData";
 import { useAppContext } from "@/context/useAppContext";
@@ -86,7 +86,7 @@ export function MatrixView({ dataStore }: MatrixViewProps) {
 
   const handleSelect = useCallback(
     (id: string) => {
-      navigate(`/technique/${id}`);
+      void navigate(`/technique/${id}`);
     },
     [navigate]
   );

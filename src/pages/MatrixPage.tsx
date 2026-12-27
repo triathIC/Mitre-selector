@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo } from "react";
-import { useParams } from "react-router-dom";
-import { ClientOnly } from "vite-react-ssg";
+import { useParams } from "react-router";
+import { ClientOnly } from "@/components/ClientOnly";
 import { useAppContext } from "@/context/useAppContext";
 import { FilterBar } from "@/components/FilterBar";
 import { MatrixView } from "@/components/MatrixView";

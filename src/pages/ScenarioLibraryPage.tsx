@@ -1,4 +1,4 @@
-import { Head } from "vite-react-ssg";
+import { Helmet as Head } from "react-helmet-async";
 import { scenarios } from "@/data/scenarios";
 import { ScenarioCard } from "@/components/scenario";
 

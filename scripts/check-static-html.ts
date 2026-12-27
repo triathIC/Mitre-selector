@@ -190,7 +190,7 @@ const mappings = readJson(resolve(ROOT, "public/data/kql_mappings.json")) as Kql
 const store = buildDataStore(techniques, mappings);
 
 const scenarioDir = resolve(ROOT, "src/data/scenarios");
-// A scenario file without an id gets no page, the same rule as in src/routes.tsx.
+// A scenario file without an id gets no page, the same rule as in scripts/prerender.ts.
 const scenarios = readdirSync(scenarioDir)
   .filter((name) => name.endsWith(".json"))
   .sort()

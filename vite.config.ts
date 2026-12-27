@@ -13,4 +13,9 @@ export default defineConfig({
     },
   },
   base: "/",
+  ssr: {
+    // Bundled into the server build used for pre-rendering: the package ships
+    // ES modules in .js files without "type": "module", which Node cannot import.
+    noExternal: ["react-helmet-async"],
+  },
 });
