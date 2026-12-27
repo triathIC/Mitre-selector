@@ -17,7 +17,8 @@
     "update-mitre": "bash scripts/update-mitre.sh",
     "test:bundle": "tsx scripts/check-mitre-bundle.ts",
     "test:bench": "tsx scripts/testbench.ts check",
-    "testbench": "tsx scripts/testbench.ts"
+    "testbench": "tsx scripts/testbench.ts",
+    "test:html": "tsx scripts/check-static-html.ts"
   },
   "dependencies": {
     "@triathic/mke-core": "0.1.0",
@@ -26,7 +27,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.30.3",
-    "vite-react-ssg": "^0.9.1-beta.1"
+    "vite-react-ssg": "^0.9.3"
   },
   "devDependencies": {
     "@eslint/js": "^9.15.0",

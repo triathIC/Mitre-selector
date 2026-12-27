@@ -1,0 +1,26 @@
+# .github/workflows/static-html.yml
+# Builds the site and checks the pre-rendered pages against the data they were
+# built from: one root element per page, every query block character for
+# character a query from the data. See scripts/check-static-html.ts.
+name: static-html
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Pre-rendered pages match the data
+        run: npm run test:html
