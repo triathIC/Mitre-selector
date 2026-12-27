@@ -40,7 +40,25 @@ export async function render(path: string): Promise<RenderedPage> {
   if (helmet === undefined) {
     throw new Error(`${path}: no head tags were collected`);
   }
-  const headHtml = [helmet.title, helmet.meta, helmet.link, helmet.script]
+  // Attributes for <html> and <body> have no place in the template. Fail
+  // instead of dropping them, should a page ever set one.
+  for (const [name, attributes] of [
+    ["htmlAttributes", helmet.htmlAttributes],
+    ["bodyAttributes", helmet.bodyAttributes],
+  ] as const) {
+    if (attributes.toString() !== "") {
+      throw new Error(`${path}: <Helmet> sets ${name}, which the pre-render step does not write`);
+    }
+  }
+  const headHtml = [
+    helmet.title,
+    helmet.base,
+    helmet.meta,
+    helmet.link,
+    helmet.style,
+    helmet.script,
+    helmet.noscript,
+  ]
     .map((tags) => tags.toString())
     .join("");
   return { appHtml, headHtml };

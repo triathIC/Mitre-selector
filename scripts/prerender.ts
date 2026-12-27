@@ -74,9 +74,11 @@ const server = (await import(pathToFileURL(join(SERVER_DIST, "entry-server.js"))
 const paths = pagePaths();
 for (const path of paths) {
   const { appHtml, headHtml } = await server.render(path);
+  // The root comes first: the head tags are page data (JSON-LD is not escaped)
+  // and must not be searched for the root marker.
   const html = template
-    .replace(HEAD_OPEN, () => `${HEAD_OPEN}${headHtml}`)
-    .replace(ROOT_EMPTY, () => `<div id="root" data-server-rendered="true">${appHtml}</div>`);
+    .replace(ROOT_EMPTY, () => `<div id="root" data-server-rendered="true">${appHtml}</div>`)
+    .replace(HEAD_OPEN, () => `${HEAD_OPEN}${headHtml}`);
   const file = join(DIST, path === "/" ? "index.html" : `${path.slice(1)}.html`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, html);
