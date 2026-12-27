@@ -9,8 +9,10 @@
  * is the static HTML. This script makes sure the queries in it are the queries
  * in the data, character for character:
  *
- *   - every page has exactly one element with id="root"
- *   - every query block (<pre><code>) on any page is a known query text
+ *   - every page has exactly one root element, marked as pre-rendered and
+ *     filled (a technique page names its technique, every page has the footer)
+ *   - every query block (<pre><code>) on any page is a known query text and
+ *     holds no markup other than <code> and <span>
  *   - a technique page shows exactly the detection queries of its technique
  *   - a scenario page shows the query of each kill-chain step, in order
  *
@@ -36,6 +38,9 @@ import type { KqlMapping, MitreTechnique, Scenario } from "@triathic/mke-core";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = resolve(ROOT, process.argv[2] ?? "dist");
+
+const ROOT_ANY = '<div id="root"';
+const ROOT_RENDERED = '<div id="root" data-server-rendered="true">';
 
 const ENTITIES = new Map<string, string>([
   ["amp", "&"],
@@ -82,8 +87,15 @@ function decodeEntities(text: string): string {
   return out + text.slice(pos);
 }
 
-/** Text content of an HTML fragment: tags removed, character references decoded. */
-function textContent(fragment: string): string {
+interface Fragment {
+  /** Text content: tags removed, character references decoded. */
+  text: string;
+  /** Lower-case names of the elements in the fragment, opening and closing tags alike. */
+  tagNames: Set<string>;
+}
+
+function parseFragment(fragment: string): Fragment {
+  const tagNames = new Set<string>();
   let out = "";
   let pos = 0;
   for (;;) {
@@ -95,15 +107,21 @@ function textContent(fragment: string): string {
       pos = fragment.length;
       break;
     }
+    const inside = fragment.slice(open + 1, close);
+    const name = (inside.startsWith("/") ? inside.slice(1) : inside).split(/[\s/]/, 1).at(0) ?? "";
+    tagNames.add(name.toLowerCase());
     pos = close + 1;
   }
-  return decodeEntities(out + fragment.slice(pos));
+  return { text: decodeEntities(out + fragment.slice(pos)), tagNames };
 }
 
+/** The query components render nothing but these inside <pre>. */
+const QUERY_BLOCK_TAGS = new Set(["code", "span"]);
+
 interface QueryBlock {
-  /** Raw inner HTML of the <pre> element. */
-  html: string;
   text: string;
+  /** Elements inside the block that the query components never render. */
+  foreignTags: string[];
 }
 
 /** Every <pre> element that holds a <code> element. Both query components render exactly that. */
@@ -118,7 +136,8 @@ function queryBlocks(html: string): QueryBlock[] {
     if (openEnd === -1 || close === -1) break;
     const inner = html.slice(openEnd + 1, close);
     if (inner.includes("<code")) {
-      blocks.push({ html: inner, text: textContent(inner) });
+      const { text, tagNames } = parseFragment(inner);
+      blocks.push({ text, foreignTags: [...tagNames].filter((name) => !QUERY_BLOCK_TAGS.has(name)).sort() });
     }
     pos = close + "</pre>".length;
   }
@@ -171,10 +190,12 @@ const mappings = readJson(resolve(ROOT, "public/data/kql_mappings.json")) as Kql
 const store = buildDataStore(techniques, mappings);
 
 const scenarioDir = resolve(ROOT, "src/data/scenarios");
+// A scenario file without an id gets no page, the same rule as in src/routes.tsx.
 const scenarios = readdirSync(scenarioDir)
   .filter((name) => name.endsWith(".json"))
   .sort()
-  .map((name) => readJson(join(scenarioDir, name)) as Scenario);
+  .map((name) => readJson(join(scenarioDir, name)) as Scenario)
+  .filter((scenario) => typeof scenario.id === "string" && scenario.id.length > 0);
 
 const mappingById = new Map(mappings.map((m) => [m.mapping_id, m]));
 
@@ -200,9 +221,19 @@ for (const file of pages) {
   const page = relative(DIST, file);
   const html = readFileSync(file, "utf-8");
 
-  const roots = countOccurrences(html, 'id="root"');
+  // Text never contains a literal "<" (it is written as &lt;), so this counts elements only.
+  const roots = countOccurrences(html, ROOT_ANY);
   if (roots !== 1) {
-    errors.push(`${page}: ${String(roots)} elements with id="root", expected 1`);
+    errors.push(`${page}: ${String(roots)} root elements (${ROOT_ANY}…), expected 1`);
+  }
+  const rootStart = html.indexOf(ROOT_RENDERED);
+  if (rootStart === -1) {
+    errors.push(`${page}: the root element is not marked as pre-rendered (${ROOT_RENDERED})`);
+  }
+  // Everything the app rendered: the layout always ends with the footer.
+  const rendered = rootStart === -1 ? "" : html.slice(rootStart + ROOT_RENDERED.length);
+  if (rootStart !== -1 && !rendered.includes("</footer>")) {
+    errors.push(`${page}: the root element holds no rendered page (no footer found)`);
   }
 
   const blocks = queryBlocks(html);
@@ -211,11 +242,17 @@ for (const file of pages) {
     if (!knownQueries.has(block.text)) {
       errors.push(`${page}: query block is not a query from the data: "${excerpt(block.text)}"`);
     }
+    if (block.foreignTags.length > 0) {
+      errors.push(`${page}: query block contains markup that is not part of a query: <${block.foreignTags.join(">, <")}>`);
+    }
   }
   const shown = blocks.map((block) => block.text);
 
   if (page.startsWith("technique/")) {
     const id = page.slice("technique/".length, -".html".length);
+    if (rootStart !== -1 && !(rendered.includes('id="detail-panel-title"') && rendered.includes(id))) {
+      errors.push(`${page}: the pre-rendered page does not show the detail panel of ${id}`);
+    }
     // DetailPanel pre-renders the "Detection" tab; sorted because the panel orders by severity.
     const expected = (store.mappingsByTechnique.get(id) ?? [])
       .filter((m) => m.query_type === "detection")

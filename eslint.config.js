@@ -62,6 +62,14 @@ export default tseslint.config(
           ],
         },
       ],
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "React",
+          property: "lazy",
+          message: "Pages are pre-rendered: import the component statically (see no-restricted-imports above).",
+        },
+      ],
     },
   }
 );
