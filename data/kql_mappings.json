@@ -3515,5 +3515,41 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "Runs in advanced hunting only; the schema page requires Microsoft Entra ID P2 for the table, which replaces AADSpnSignInEventsBeta. In Microsoft Sentinel the same events are in AADServicePrincipalSignInLogs with other columns; that table has not been checked for this rule. FP: behind a shared egress address (build environment, Kubernetes cluster, data centre with NAT) many service principals sign in, and one with an expired secret is enough for the failure; such addresses recur daily and can be excluded as a list. An address that never signed in service principals before stands out, above all with several failures for wrong secrets. SecretFailures counts the error codes 7000215 (invalid client secret) and 7000222 (expired client secret). A comparison with the addresses of the preceding 14 days would drop known addresses by itself and makes the query more expensive. If the intruder tries the secrets from different addresses, the rule sees nothing. Static review only: table and columns checked against the Microsoft Learn schema page, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1098.001-001",
+    "technique_id": "T1098.001",
+    "product": "Microsoft Sentinel",
+    "data_connector": "Microsoft Entra ID",
+    "log_sources": [
+      "AuditLogs"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "Credential Added to an Application and Role or Permission Granted by the Same Identity Within an Hour",
+    "description": "Detects an identity, user or application, that within the same hour adds a secret or certificate to an application or service principal and assigns a role, an app role or a delegated permission. With a taken-over identity an intruder attaches a credential of his own and shortly after gives the same or another identity a role or permission; he then gets back in even when the password of the taken-over account is changed. Each step alone is everyday administration, the sequence by one identity within an hour is not. KQL-T1098-001 shows the role assignment and KQL-T1098-002 the new credential, each on its own; this rule joins the two steps.",
+    "kql": "let lookback = 1d;\nlet window = 1h;\nAuditLogs\n| where TimeGenerated > ago(lookback)\n| where Result =~ \"success\"\n| extend Stage = case(\n    OperationName =~ \"Add service principal credentials\"\n        or (OperationName startswith \"Update application\" and OperationName contains \"Certificates and secrets management\"),\n        \"credential\",\n    OperationName in~ (\"Add member to role\", \"Add app role assignment to service principal\", \"Add delegated permission grant\")\n        or OperationName startswith \"Add member to role in PIM completed\",\n        \"role\",\n    \"\")\n| where isnotempty(Stage)\n| extend ActorId = coalesce(tostring(InitiatedBy.user.id), tostring(InitiatedBy.app.servicePrincipalId)),\n    Actor = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),\n    ActorIp = tostring(InitiatedBy.user.ipAddress),\n    Target = tostring(TargetResources[0].displayName)\n| where isnotempty(ActorId)\n| summarize CredentialChanges = countif(Stage == \"credential\"), RoleChanges = countif(Stage == \"role\"),\n    Operations = make_set(OperationName, 10), Targets = make_set(Target, 20),\n    ActorIps = make_set(ActorIp, 5),\n    FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated)\n    by ActorId, Actor, WindowStart = bin(TimeGenerated, window)\n| where CredentialChanges > 0 and RoleChanges > 0\n| sort by WindowStart desc",
+    "tags": [
+      "persistence",
+      "privilege-escalation",
+      "account-manipulation",
+      "cloud",
+      "entra-id",
+      "service-principal",
+      "app-registration",
+      "sequence"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1098/001/",
+      "https://attack.mitre.org/techniques/T1098/003/",
+      "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/auditlogs",
+      "https://learn.microsoft.com/entra/identity/monitoring-health/reference-audit-activities",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/"
+    ],
+    "last_tested": "2026-12-28",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Requires the Microsoft Entra audit logs in the Log Analytics workspace through the diagnostic setting. FP: whoever sets up a new application adds a secret and grants permissions in one go, and so do deployments through infrastructure as code under a fixed service principal; these identities are few and known and can be excluded through ActorId. The sequence stands out for an identity that otherwise manages no applications, from a new source address, or with a highly privileged role as target. The window is a fixed hour: if the two steps lie around a full hour they fall into two windows and go unnoticed; a sliding window through a join fixes that and costs more. The second step belongs to T1098.003 in ATT&CK; the rule does not report a role assignment on its own. The Entra reference writes 'Update application - Certificates and secrets management' with a hyphen, and the query tests the beginning and the end of the name separately so that other dashes match as well; which form the log carries only a tenant shows. The schema page lists success, failure, timeout and unknownFutureValue for Result; the query compares case-insensitively. The query does not tell which role was assigned; a restriction to privileged roles needs the role name from TargetResources. If the intruder uses two different identities for the two steps, the rule sees nothing. Static review only: table and columns checked against the Microsoft Learn schema page, activity names against the Entra reference, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
