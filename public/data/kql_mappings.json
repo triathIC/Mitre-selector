@@ -3481,5 +3481,39 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "The threshold of three kinds is a starting value. FP: tools for backup, inventory and configuration management touch many of these files in one run, as does a scanner that searches for secrets on the owner's behalf, and a build server reads .npmrc, .env and a Docker configuration in one step; such runs recur under fixed accounts and can be excluded through Accounts or Parents. The same pattern under a web server account or with a web server as parent stands out. The query returns candidates, not alerts: a program that reads the files itself leaves no file name in a command line and is not seen. The list of kinds is a reading and not complete; /etc/shadow belongs to T1003.008 in ATT&CK and counts here only as one kind among several. contains over the whole command line is expensive; before turning this into an alert rule, add a prefilter or restrict it to servers. Static review only: table and columns checked against the Microsoft Learn schema page, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1078.004-004",
+    "technique_id": "T1078.004",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Entra ID",
+    "log_sources": [
+      "EntraIdSpnSignInEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "One Address Signing In as Several Service Principals with Failures and a Success",
+    "description": "Finds a source address from which sign-ins were attempted for three or more service principals within an hour, with at least one success and at least one failure. An intruder who has collected several application secrets tries them one after another against the tenant: expired and wrong secrets fail, a valid one signs in as the service principal, without a second factor and without a user. Managed identities are left out because they have no secret that could be stolen. The other rules under T1078.004 read user sign-ins or the audit log; this is the first one on service principal sign-ins.",
+    "kql": "let lookback = 1d;\nlet window = 1h;\nlet minServicePrincipals = 3;\nEntraIdSpnSignInEvents\n| where Timestamp > ago(lookback)\n| where IsManagedIdentity == false\n| where isnotempty(IPAddress)\n| summarize ServicePrincipals = dcount(ServicePrincipalId),\n    SucceededFor = dcountif(ServicePrincipalId, ErrorCode == 0),\n    FailedSignIns = countif(ErrorCode != 0),\n    SecretFailures = countif(ErrorCode in (7000215, 7000222)),\n    Names = make_set(ServicePrincipalName, 20), Resources = make_set(ResourceDisplayName, 10),\n    ErrorCodes = make_set(ErrorCode, 10), Agents = make_set(UserAgent, 5),\n    Countries = make_set(Country, 5),\n    FirstSeen = min(Timestamp), LastSeen = max(Timestamp)\n    by IPAddress, WindowStart = bin(Timestamp, window)\n| where ServicePrincipals >= minServicePrincipals and SucceededFor >= 1 and FailedSignIns >= 1\n| sort by WindowStart desc",
+    "tags": [
+      "initial-access",
+      "persistence",
+      "cloud",
+      "entra-id",
+      "service-principal",
+      "client-secret",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1078/004/",
+      "https://learn.microsoft.com/defender-xdr/advanced-hunting-entraidspnsigninevents-table",
+      "https://learn.microsoft.com/en-us/entra/msidweb/authentication/client-secrets",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/"
+    ],
+    "last_tested": "2026-12-28",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Runs in advanced hunting only; the schema page requires Microsoft Entra ID P2 for the table, which replaces AADSpnSignInEventsBeta. In Microsoft Sentinel the same events are in AADServicePrincipalSignInLogs with other columns; that table has not been checked for this rule. FP: behind a shared egress address (build environment, Kubernetes cluster, data centre with NAT) many service principals sign in, and one with an expired secret is enough for the failure; such addresses recur daily and can be excluded as a list. An address that never signed in service principals before stands out, above all with several failures for wrong secrets. SecretFailures counts the error codes 7000215 (invalid client secret) and 7000222 (expired client secret). A comparison with the addresses of the preceding 14 days would drop known addresses by itself and makes the query more expensive. If the intruder tries the secrets from different addresses, the rule sees nothing. Static review only: table and columns checked against the Microsoft Learn schema page, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
