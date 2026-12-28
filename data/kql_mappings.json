@@ -3448,5 +3448,38 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "The threshold of three files is a starting value. FP: an application server that unpacks an archive at start writes its pages itself, as does a content management system that installs extensions or updates through its own interface, and ASP.NET when it compiles into its temporary directory; exclude these paths through Folders once they are known. A deployment usually writes through a tool or a service account, not through the web server. The lists of processes and extensions are a reading, not a complete list. java and php also run outside web servers; without a restriction to the served directories the query reports every script file with a matching extension there, and that restriction needs the paths of the environment. If the intruder writes exactly one file through the web server, the rule stays silent; KQL-T1505.003-001 covers that case at the process. The ActionType values FileCreated, FileModified and FileRenamed are listed only in the schema reference in the portal and should be checked there. Which file events the sensor delivers on Linux has not been checked. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1552.001-002",
+    "technique_id": "T1552.001",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "Several Kinds of Secret Files Named in Command Lines Within Ten Minutes",
+    "description": "Finds a device on which command lines name three or more different kinds of files that hold credentials in clear text within ten minutes: cloud access keys, token caches, kubeconfig, private SSH keys, tool credentials, application configuration and others. A person reads one or two such files; a tool that works through a list reads files of quite different kinds in a few minutes. The query counts kinds, not commands, so ten reads of the same file stay silent and three reads of three kinds do not. KQL-T1552-001 looks for passwords in command lines and does not see this collection.",
+    "kql": "let lookback = 1d;\nlet window = 10m;\nlet minKinds = 3;\nDeviceProcessEvents\n| where Timestamp > ago(lookback)\n| extend Cmd = tolower(ProcessCommandLine)\n| extend Kinds = pack_array(\n    iff(Cmd contains \".aws/credentials\" or Cmd contains @\".aws\\credentials\", \"aws-credentials\", \"\"),\n    iff(Cmd contains \"msal_token_cache\" or Cmd contains \"service_principal_entries\" or Cmd contains \"accesstokens.json\", \"azure-cli-token-cache\", \"\"),\n    iff(Cmd contains \".kube/config\" or Cmd contains @\".kube\\config\", \"kubeconfig\", \"\"),\n    iff(Cmd contains \".docker/config.json\" or Cmd contains @\".docker\\config.json\", \"docker-config\", \"\"),\n    iff(Cmd contains \"id_rsa\" or Cmd contains \"id_ed25519\" or Cmd contains \"id_ecdsa\", \"ssh-private-key\", \"\"),\n    iff(Cmd contains \".git-credentials\" or Cmd contains \".netrc\" or Cmd contains \".npmrc\" or Cmd contains \".pypirc\", \"tool-credentials\", \"\"),\n    iff(Cmd matches regex @\"(^|[\\s/\\\\\"\"'=])\\.env($|[\\s\"\"'.])\", \"dotenv\", \"\"),\n    iff(Cmd contains \"web.config\" or Cmd contains \"appsettings.json\" or Cmd contains \"wp-config.php\", \"app-config\", \"\"),\n    iff(Cmd contains \".pgpass\" or Cmd contains \".my.cnf\", \"database-client\", \"\"),\n    iff(Cmd contains \"unattend.xml\" or Cmd contains \"sysprep.inf\", \"unattended-setup\", \"\"),\n    iff(Cmd contains \"/etc/shadow\", \"shadow-file\", \"\"))\n| mv-expand Kind = Kinds to typeof(string)\n| where isnotempty(Kind)\n| summarize SecretFileKinds = dcount(Kind), KindList = make_set(Kind),\n    Commands = make_set(ProcessCommandLine, 15), Processes = make_set(FileName, 10),\n    Parents = make_set(InitiatingProcessFileName, 5), Accounts = make_set(AccountName, 5),\n    FirstSeen = min(Timestamp), LastSeen = max(Timestamp)\n    by DeviceId, DeviceName, WindowStart = bin(Timestamp, window)\n| where SecretFileKinds >= minKinds\n| sort by WindowStart desc",
+    "tags": [
+      "credential-access",
+      "unsecured-credentials",
+      "secrets",
+      "command-line",
+      "cloud-credentials",
+      "ssh-keys",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1552/001/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/"
+    ],
+    "last_tested": "2026-12-28",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The threshold of three kinds is a starting value. FP: tools for backup, inventory and configuration management touch many of these files in one run, as does a scanner that searches for secrets on the owner's behalf, and a build server reads .npmrc, .env and a Docker configuration in one step; such runs recur under fixed accounts and can be excluded through Accounts or Parents. The same pattern under a web server account or with a web server as parent stands out. The query returns candidates, not alerts: a program that reads the files itself leaves no file name in a command line and is not seen. The list of kinds is a reading and not complete; /etc/shadow belongs to T1003.008 in ATT&CK and counts here only as one kind among several. contains over the whole command line is expensive; before turning this into an alert rule, add a prefilter or restrict it to servers. Static review only: table and columns checked against the Microsoft Learn schema page, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
