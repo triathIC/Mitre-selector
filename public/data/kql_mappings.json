@@ -3416,5 +3416,37 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "FP: applications that install per user into the profile, portable tools and programs of small vendors ship a signed program with unsigned libraries. Widespread ones drop out through maxDevices, a single tool on one device does not; exclude known cases by HostSigners together with the directory. What remains is the signed program of a large vendor that sits alone with a foreign DLL in a folder such as ProgramData or Users\\Public. The rule covers one path of Hijack Execution Flow, the DLL placed next to a program; service paths, the search path and COR_PROFILER are not covered. The other case, a process loading a freshly written DLL from a directory that is not its own, belongs to Shared Modules (T1129). The image load table carries no signature data; for the program and for the DLL it comes over SHA1 from DeviceFileCertificateInfo, which is built from periodic checks on the endpoint: if the entry for a signed DLL is missing, the rule takes the DLL for unsigned, and if the entry for the program is missing, the rule finds nothing. IsTrusted is the result of WinVerifyTrust. The schema pages describe FolderPath and InitiatingProcessFolderPath as the folder containing the file without saying whether the file name is part of it; the query strips the name when it stands at the end and works with both forms, which has not been checked on an event. Whether the sensor reports every module load is not documented. A DLL with a stolen but valid certificate drops out. Directories outside the four named are not covered. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1505.003-003",
+    "technique_id": "T1505.003",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceFileEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "Script Files Written by a Web Server or Database Process",
+    "description": "Detects a web server or database process that creates, modifies or renames script files a web server can serve, such as php, jsp or aspx. After breaking in through a web application, intruders drop such files into a served directory and run commands through them later; the file is then written by the web server process itself or, through a flaw in a query, by the database service. The rule reports three or more distinct files on a device within ten minutes, or a single file when a database service wrote it. It sets in one step earlier than KQL-T1505.003-001, which sees the process a web shell starts.",
+    "kql": "let lookback = 1d;\nlet window = 10m;\nlet minFiles = 3;\nlet webProcesses = dynamic([\"w3wp.exe\", \"httpd.exe\", \"nginx.exe\", \"php-cgi.exe\", \"php.exe\", \"tomcat.exe\",\n    \"tomcat9.exe\", \"java.exe\", \"httpd\", \"apache2\", \"nginx\", \"php-fpm\", \"java\"]);\nlet databaseProcesses = dynamic([\"sqlservr.exe\", \"mysqld.exe\", \"postgres.exe\", \"oracle.exe\",\n    \"mysqld\", \"mariadbd\", \"postgres\"]);\nlet scriptExtensions = dynamic([\"php\", \"phtml\", \"jsp\", \"jspx\", \"asp\", \"aspx\", \"ashx\", \"asmx\", \"cfm\"]);\nDeviceFileEvents\n| where Timestamp > ago(lookback)\n| where ActionType in (\"FileCreated\", \"FileModified\", \"FileRenamed\")\n| where InitiatingProcessFileName in~ (webProcesses) or InitiatingProcessFileName in~ (databaseProcesses)\n| extend Extension = tolower(extract(@\"\\.([A-Za-z0-9]+)$\", 1, FileName))\n| where Extension in (scriptExtensions)\n| extend WrittenByDatabase = InitiatingProcessFileName in~ (databaseProcesses)\n| summarize Files = dcount(strcat(FolderPath, \"|\", FileName)),\n    DatabaseWrites = countif(WrittenByDatabase),\n    FileNames = make_set(FileName, 20), Folders = make_set(FolderPath, 10),\n    Writers = make_set(InitiatingProcessFileName, 5),\n    Accounts = make_set(InitiatingProcessAccountName, 5),\n    FirstSeen = min(Timestamp), LastSeen = max(Timestamp)\n    by DeviceId, DeviceName, WindowStart = bin(Timestamp, window)\n| where Files >= minFiles or DatabaseWrites > 0\n| sort by WindowStart desc",
+    "tags": [
+      "persistence",
+      "web-shell",
+      "file-write",
+      "server",
+      "database",
+      "threshold"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1505/003/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/"
+    ],
+    "last_tested": "2026-12-28",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The threshold of three files is a starting value. FP: an application server that unpacks an archive at start writes its pages itself, as does a content management system that installs extensions or updates through its own interface, and ASP.NET when it compiles into its temporary directory; exclude these paths through Folders once they are known. A deployment usually writes through a tool or a service account, not through the web server. The lists of processes and extensions are a reading, not a complete list. java and php also run outside web servers; without a restriction to the served directories the query reports every script file with a matching extension there, and that restriction needs the paths of the environment. If the intruder writes exactly one file through the web server, the rule stays silent; KQL-T1505.003-001 covers that case at the process. The ActionType values FileCreated, FileModified and FileRenamed are listed only in the schema reference in the portal and should be checked there. Which file events the sensor delivers on Linux has not been checked. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
