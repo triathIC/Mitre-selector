@@ -3416,5 +3416,140 @@
     "version": 1,
     "confidence": "experimental",
     "tuning_notes": "FP: applications that install per user into the profile, portable tools and programs of small vendors ship a signed program with unsigned libraries. Widespread ones drop out through maxDevices, a single tool on one device does not; exclude known cases by HostSigners together with the directory. What remains is the signed program of a large vendor that sits alone with a foreign DLL in a folder such as ProgramData or Users\\Public. The rule covers one path of Hijack Execution Flow, the DLL placed next to a program; service paths, the search path and COR_PROFILER are not covered. The other case, a process loading a freshly written DLL from a directory that is not its own, belongs to Shared Modules (T1129). The image load table carries no signature data; for the program and for the DLL it comes over SHA1 from DeviceFileCertificateInfo, which is built from periodic checks on the endpoint: if the entry for a signed DLL is missing, the rule takes the DLL for unsigned, and if the entry for the program is missing, the rule finds nothing. IsTrusted is the result of WinVerifyTrust. The schema pages describe FolderPath and InitiatingProcessFolderPath as the folder containing the file without saying whether the file name is part of it; the query strips the name when it stands at the end and works with both forms, which has not been checked on an event. Whether the sensor reports every module load is not documented. A DLL with a stolen but valid certificate drops out. Directories outside the four named are not covered. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: tables and columns checked against the Microsoft Learn schema pages, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1505.003-003",
+    "technique_id": "T1505.003",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceFileEvents"
+    ],
+    "query_type": "detection",
+    "severity": "high",
+    "title": "Script Files Written by a Web Server or Database Process",
+    "description": "Detects a web server or database process that creates, modifies or renames script files a web server can serve, such as php, jsp or aspx. After breaking in through a web application, intruders drop such files into a served directory and run commands through them later; the file is then written by the web server process itself or, through a flaw in a query, by the database service. The rule reports three or more distinct files on a device within ten minutes, or a single file when a database service wrote it. It sets in one step earlier than KQL-T1505.003-001, which sees the process a web shell starts.",
+    "kql": "let lookback = 1d;\nlet window = 10m;\nlet minFiles = 3;\nlet webProcesses = dynamic([\"w3wp.exe\", \"httpd.exe\", \"nginx.exe\", \"php-cgi.exe\", \"php.exe\", \"tomcat.exe\",\n    \"tomcat9.exe\", \"java.exe\", \"httpd\", \"apache2\", \"nginx\", \"php-fpm\", \"java\"]);\nlet databaseProcesses = dynamic([\"sqlservr.exe\", \"mysqld.exe\", \"postgres.exe\", \"oracle.exe\",\n    \"mysqld\", \"mariadbd\", \"postgres\"]);\nlet scriptExtensions = dynamic([\"php\", \"phtml\", \"jsp\", \"jspx\", \"asp\", \"aspx\", \"ashx\", \"asmx\", \"cfm\"]);\nDeviceFileEvents\n| where Timestamp > ago(lookback)\n| where ActionType in (\"FileCreated\", \"FileModified\", \"FileRenamed\")\n| where InitiatingProcessFileName in~ (webProcesses) or InitiatingProcessFileName in~ (databaseProcesses)\n| extend Extension = tolower(extract(@\"\\.([A-Za-z0-9]+)$\", 1, FileName))\n| where Extension in (scriptExtensions)\n| extend WrittenByDatabase = InitiatingProcessFileName in~ (databaseProcesses)\n| summarize Files = dcount(strcat(FolderPath, \"|\", FileName)),\n    DatabaseWrites = countif(WrittenByDatabase),\n    FileNames = make_set(FileName, 20), Folders = make_set(FolderPath, 10),\n    Writers = make_set(InitiatingProcessFileName, 5),\n    Accounts = make_set(InitiatingProcessAccountName, 5),\n    FirstSeen = min(Timestamp), LastSeen = max(Timestamp)\n    by DeviceId, DeviceName, WindowStart = bin(Timestamp, window)\n| where Files >= minFiles or DatabaseWrites > 0\n| sort by WindowStart desc",
+    "tags": [
+      "persistence",
+      "web-shell",
+      "file-write",
+      "server",
+      "database",
+      "threshold"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1505/003/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-devicefileevents-table",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/"
+    ],
+    "last_tested": "2026-12-28",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The threshold of three files is a starting value. FP: an application server that unpacks an archive at start writes its pages itself, as does a content management system that installs extensions or updates through its own interface, and ASP.NET when it compiles into its temporary directory; exclude these paths through Folders once they are known. A deployment usually writes through a tool or a service account, not through the web server. The lists of processes and extensions are a reading, not a complete list. java and php also run outside web servers; without a restriction to the served directories the query reports every script file with a matching extension there, and that restriction needs the paths of the environment. If the intruder writes exactly one file through the web server, the rule stays silent; KQL-T1505.003-001 covers that case at the process. The ActionType values FileCreated, FileModified and FileRenamed are listed only in the schema reference in the portal and should be checked there. Which file events the sensor delivers on Linux has not been checked. To use the query as a custom detection, add Timestamp and ReportId to the output. Static review only: table and columns checked against the Microsoft Learn schema page, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1552.001-002",
+    "technique_id": "T1552.001",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Defender for Endpoint",
+    "log_sources": [
+      "DeviceProcessEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "Several Kinds of Secret Files Named in Command Lines Within Ten Minutes",
+    "description": "Finds a device on which command lines name three or more different kinds of files that hold credentials in clear text within ten minutes: cloud access keys, token caches, kubeconfig, private SSH keys, tool credentials, application configuration and others. A person reads one or two such files; a tool that works through a list reads files of quite different kinds in a few minutes. The query counts kinds, not commands, so ten reads of the same file stay silent and three reads of three kinds do not. KQL-T1552-001 looks for passwords in command lines and does not see this collection.",
+    "kql": "let lookback = 1d;\nlet window = 10m;\nlet minKinds = 3;\nDeviceProcessEvents\n| where Timestamp > ago(lookback)\n| extend Cmd = tolower(ProcessCommandLine)\n| extend Kinds = pack_array(\n    iff(Cmd contains \".aws/credentials\" or Cmd contains @\".aws\\credentials\", \"aws-credentials\", \"\"),\n    iff(Cmd contains \"msal_token_cache\" or Cmd contains \"service_principal_entries\" or Cmd contains \"accesstokens.json\", \"azure-cli-token-cache\", \"\"),\n    iff(Cmd contains \".kube/config\" or Cmd contains @\".kube\\config\", \"kubeconfig\", \"\"),\n    iff(Cmd contains \".docker/config.json\" or Cmd contains @\".docker\\config.json\", \"docker-config\", \"\"),\n    iff(Cmd contains \"id_rsa\" or Cmd contains \"id_ed25519\" or Cmd contains \"id_ecdsa\", \"ssh-private-key\", \"\"),\n    iff(Cmd contains \".git-credentials\" or Cmd contains \".netrc\" or Cmd contains \".npmrc\" or Cmd contains \".pypirc\", \"tool-credentials\", \"\"),\n    iff(Cmd matches regex @\"(^|[\\s/\\\\\"\"'=])\\.env($|[\\s\"\"'.])\", \"dotenv\", \"\"),\n    iff(Cmd contains \"web.config\" or Cmd contains \"appsettings.json\" or Cmd contains \"wp-config.php\", \"app-config\", \"\"),\n    iff(Cmd contains \".pgpass\" or Cmd contains \".my.cnf\", \"database-client\", \"\"),\n    iff(Cmd contains \"unattend.xml\" or Cmd contains \"sysprep.inf\", \"unattended-setup\", \"\"),\n    iff(Cmd contains \"/etc/shadow\", \"shadow-file\", \"\"))\n| mv-expand Kind = Kinds to typeof(string)\n| where isnotempty(Kind)\n| summarize SecretFileKinds = dcount(Kind), KindList = make_set(Kind),\n    Commands = make_set(ProcessCommandLine, 15), Processes = make_set(FileName, 10),\n    Parents = make_set(InitiatingProcessFileName, 5), Accounts = make_set(AccountName, 5),\n    FirstSeen = min(Timestamp), LastSeen = max(Timestamp)\n    by DeviceId, DeviceName, WindowStart = bin(Timestamp, window)\n| where SecretFileKinds >= minKinds\n| sort by WindowStart desc",
+    "tags": [
+      "credential-access",
+      "unsecured-credentials",
+      "secrets",
+      "command-line",
+      "cloud-credentials",
+      "ssh-keys",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1552/001/",
+      "https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-deviceprocessevents-table",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/"
+    ],
+    "last_tested": "2026-12-28",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "The threshold of three kinds is a starting value. FP: tools for backup, inventory and configuration management touch many of these files in one run, as does a scanner that searches for secrets on the owner's behalf, and a build server reads .npmrc, .env and a Docker configuration in one step; such runs recur under fixed accounts and can be excluded through Accounts or Parents. The same pattern under a web server account or with a web server as parent stands out. The query returns candidates, not alerts: a program that reads the files itself leaves no file name in a command line and is not seen. The list of kinds is a reading and not complete; /etc/shadow belongs to T1003.008 in ATT&CK and counts here only as one kind among several. contains over the whole command line is expensive; before turning this into an alert rule, add a prefilter or restrict it to servers. Static review only: table and columns checked against the Microsoft Learn schema page, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1078.004-004",
+    "technique_id": "T1078.004",
+    "product": "Defender XDR",
+    "data_connector": "Microsoft Entra ID",
+    "log_sources": [
+      "EntraIdSpnSignInEvents"
+    ],
+    "query_type": "hunting",
+    "severity": "medium",
+    "title": "One Address Signing In as Several Service Principals with Failures and a Success",
+    "description": "Finds a source address from which sign-ins were attempted for three or more service principals within an hour, with at least one success and at least one failure. An intruder who has collected several application secrets tries them one after another against the tenant: expired and wrong secrets fail, a valid one signs in as the service principal, without a second factor and without a user. Managed identities are left out because they have no secret that could be stolen. The other rules under T1078.004 read user sign-ins or the audit log; this is the first one on service principal sign-ins.",
+    "kql": "let lookback = 1d;\nlet window = 1h;\nlet minServicePrincipals = 3;\nEntraIdSpnSignInEvents\n| where Timestamp > ago(lookback)\n| where IsManagedIdentity == false\n| where isnotempty(IPAddress)\n| summarize ServicePrincipals = dcount(ServicePrincipalId),\n    SucceededFor = dcountif(ServicePrincipalId, ErrorCode == 0),\n    FailedSignIns = countif(ErrorCode != 0),\n    SecretFailures = countif(ErrorCode in (7000215, 7000222)),\n    Names = make_set(ServicePrincipalName, 20), Resources = make_set(ResourceDisplayName, 10),\n    ErrorCodes = make_set(ErrorCode, 10), Agents = make_set(UserAgent, 5),\n    Countries = make_set(Country, 5),\n    FirstSeen = min(Timestamp), LastSeen = max(Timestamp)\n    by IPAddress, WindowStart = bin(Timestamp, window)\n| where ServicePrincipals >= minServicePrincipals and SucceededFor >= 1 and FailedSignIns >= 1\n| sort by WindowStart desc",
+    "tags": [
+      "initial-access",
+      "persistence",
+      "cloud",
+      "entra-id",
+      "service-principal",
+      "client-secret",
+      "hunting"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1078/004/",
+      "https://learn.microsoft.com/defender-xdr/advanced-hunting-entraidspnsigninevents-table",
+      "https://learn.microsoft.com/en-us/entra/msidweb/authentication/client-secrets",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/"
+    ],
+    "last_tested": "2026-12-28",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Runs in advanced hunting only; the schema page requires Microsoft Entra ID P2 for the table, which replaces AADSpnSignInEventsBeta. In Microsoft Sentinel the same events are in AADServicePrincipalSignInLogs with other columns; that table has not been checked for this rule. FP: behind a shared egress address (build environment, Kubernetes cluster, data centre with NAT) many service principals sign in, and one with an expired secret is enough for the failure; such addresses recur daily and can be excluded as a list. An address that never signed in service principals before stands out, above all with several failures for wrong secrets. SecretFailures counts the error codes 7000215 (invalid client secret) and 7000222 (expired client secret). A comparison with the addresses of the preceding 14 days would drop known addresses by itself and makes the query more expensive. If the intruder tries the secrets from different addresses, the rule sees nothing. Static review only: table and columns checked against the Microsoft Learn schema page, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
+  },
+  {
+    "mapping_id": "KQL-T1098.001-001",
+    "technique_id": "T1098.001",
+    "product": "Microsoft Sentinel",
+    "data_connector": "Microsoft Entra ID",
+    "log_sources": [
+      "AuditLogs"
+    ],
+    "query_type": "detection",
+    "severity": "medium",
+    "title": "Credential Added to an Application and Role or Permission Granted by the Same Identity Within an Hour",
+    "description": "Detects an identity, user or application, that within the same hour adds a secret or certificate to an application or service principal and assigns a role, an app role or a delegated permission. With a taken-over identity an intruder attaches a credential of his own and shortly after gives the same or another identity a role or permission; he then gets back in even when the password of the taken-over account is changed. Each step alone is everyday administration, the sequence by one identity within an hour is not. KQL-T1098-001 shows the role assignment and KQL-T1098-002 the new credential, each on its own; this rule joins the two steps.",
+    "kql": "let lookback = 1d;\nlet window = 1h;\nAuditLogs\n| where TimeGenerated > ago(lookback)\n| where Result =~ \"success\"\n| extend Stage = case(\n    OperationName =~ \"Add service principal credentials\"\n        or (OperationName startswith \"Update application\" and OperationName contains \"Certificates and secrets management\"),\n        \"credential\",\n    OperationName in~ (\"Add member to role\", \"Add app role assignment to service principal\", \"Add delegated permission grant\")\n        or OperationName startswith \"Add member to role in PIM completed\",\n        \"role\",\n    \"\")\n| where isnotempty(Stage)\n| extend ActorId = coalesce(tostring(InitiatedBy.user.id), tostring(InitiatedBy.app.servicePrincipalId)),\n    Actor = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),\n    ActorIp = tostring(InitiatedBy.user.ipAddress),\n    Target = tostring(TargetResources[0].displayName)\n| where isnotempty(ActorId)\n| summarize CredentialChanges = countif(Stage == \"credential\"), RoleChanges = countif(Stage == \"role\"),\n    Operations = make_set(OperationName, 10), Targets = make_set(Target, 20),\n    ActorIps = make_set(ActorIp, 5),\n    FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated)\n    by ActorId, Actor, WindowStart = bin(TimeGenerated, window)\n| where CredentialChanges > 0 and RoleChanges > 0\n| sort by WindowStart desc",
+    "tags": [
+      "persistence",
+      "privilege-escalation",
+      "account-manipulation",
+      "cloud",
+      "entra-id",
+      "service-principal",
+      "app-registration",
+      "sequence"
+    ],
+    "author": "triathIC",
+    "references": [
+      "https://attack.mitre.org/techniques/T1098/001/",
+      "https://attack.mitre.org/techniques/T1098/003/",
+      "https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/auditlogs",
+      "https://learn.microsoft.com/entra/identity/monitoring-health/reference-audit-activities",
+      "https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/"
+    ],
+    "last_tested": "2026-12-28",
+    "version": 1,
+    "confidence": "experimental",
+    "tuning_notes": "Requires the Microsoft Entra audit logs in the Log Analytics workspace through the diagnostic setting. FP: whoever sets up a new application adds a secret and grants permissions in one go, and so do deployments through infrastructure as code under a fixed service principal; these identities are few and known and can be excluded through ActorId. The sequence stands out for an identity that otherwise manages no applications, from a new source address, or with a highly privileged role as target. The window is a fixed hour: if the two steps lie around a full hour they fall into two windows and go unnoticed; a sliding window through a join fixes that and costs more. The second step belongs to T1098.003 in ATT&CK; the rule does not report a role assignment on its own. The Entra reference writes 'Update application - Certificates and secrets management' with a hyphen, and the query tests the beginning and the end of the name separately so that other dashes match as well; which form the log carries only a tenant shows. The schema page lists success, failure, timeout and unknownFutureValue for Result; the query compares case-insensitively. The query does not tell which role was assigned; a restriction to privileged roles needs the role name from TargetResources. If the intruder uses two different identities for the two steps, the rule sees nothing. Static review only: table and columns checked against the Microsoft Learn schema page, activity names against the Entra reference, query parsed and bound against that schema with the Kusto language library; not run against a tenant."
   }
 ]
