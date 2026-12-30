@@ -70,6 +70,7 @@ sections below mirror the commit history.
 
 ### Changed
 
+- **ATT&CK pin v20.1 → v20.2** (`data/mitre-manifest.json`: version, download URL, SHA-256, date). v20.2 changes no technique: the 706 active techniques are the same by ID, name, tactic and description, so `mitre_techniques.json` regenerates unchanged and the built site is identical. The release adds two groups, two campaigns, one tool and their relationships, which the explorer does not show. Closes the drift issue for v20.2.
 - **Node 24 everywhere, from one place.** The workflows installed Node 20, which has had no releases since March 2026. The version now stands in `.nvmrc` (24), every workflow reads it from there, and `engines` in `package.json` (`24.x`) makes Vercel build with the same version. `@types/node` follows to 24. The built site is file for file identical to the build of `main` (718 files).
 - GitHub Actions `actions/checkout` and `actions/setup-node` from v4 to v7. v4 targets Node 20; GitHub already forced both onto Node 24 with a warning in every run.
 - `minimatch` 11.0.10 to 11.0.31 through `npm audit fix` (GHSA-p9q2-3w37-w9wr, moderate, development only). `npm audit` reports no finding.

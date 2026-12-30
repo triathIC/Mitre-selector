@@ -1,9 +1,9 @@
 {
-  "mitreAttackVersion": "v20.1",
-  "downloadUrl": "https://raw.githubusercontent.com/mitre/cti/ATT%26CK-v20.1/enterprise-attack/enterprise-attack.json",
+  "mitreAttackVersion": "v20.2",
+  "downloadUrl": "https://raw.githubusercontent.com/mitre/cti/ATT%26CK-v20.2/enterprise-attack/enterprise-attack.json",
   "expectedTacticCount": 15,
-  "lastUpdated": "2026-12-06",
-  "stixBundleSha256": "f92e8ec8b0e6f56fa310063332ba8f7524330ef51286c1b7e5315f4d2ee0b042",
+  "lastUpdated": "2026-12-30",
+  "stixBundleSha256": "82ad877c34aa191782b1792af212b0efdd01c6bbe3d11fb570ad6765138bec49",
   "tacticShortnames": [
     "collection",
     "command-and-control",
