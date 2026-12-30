@@ -69,6 +69,10 @@ sections below mirror the commit history.
 
 ### Changed
 
+- **Node 24 everywhere, from one place.** The workflows installed Node 20, which has had no releases since March 2026. The version now stands in `.nvmrc` (24), every workflow reads it from there, and `engines` in `package.json` (`24.x`) makes Vercel build with the same version. `@types/node` follows to 24. The built site is file for file identical to the build of `main` (718 files).
+- GitHub Actions `actions/checkout` and `actions/setup-node` from v4 to v7. v4 targets Node 20; GitHub already forced both onto Node 24 with a warning in every run.
+- `minimatch` 11.0.10 to 11.0.31 through `npm audit fix` (GHSA-p9q2-3w37-w9wr, moderate, development only). `npm audit` reports no finding.
+- The licence check pins `license-checker@25.0.1` instead of loading whatever version is latest on each run.
 - **React Router 6 → 7.18.8, and the pages are pre-rendered by an own build step instead of `vite-react-ssg`.** React Router 6 has no fixed release for four advisories ([GHSA-x8j4-g9rr-8j87](https://github.com/advisories/GHSA-x8j4-g9rr-8j87), high, and three moderate ones); the fix is 7.18.3 or later, and `vite-react-ssg` (0.9.3 is the latest) only works with React Router 6. `npm audit` now reports 0 findings (before: 3, one high).
   - `npm run build` is now `tsc -b`, `vite build` (client), `vite build --ssr src/entry-server.tsx` (the app as a Node module), `scripts/prerender.ts` (one HTML file per page: `/`, `/matrix`, every scenario, every technique), `scripts/generate-sitemap.ts`. `npm run dev` is unchanged.
   - `src/main.tsx` hydrates the pre-rendered page with `createBrowserRouter`; `src/entry-server.tsx` renders one path with React Router's static handler. `Head` is `Helmet` from `react-helmet-async`, now a direct dependency and moved from 1.3.0 (which `vite-react-ssg` brought along) to 3.2.0; `ClientOnly` is a small component in `src/components/`. Imports come from `react-router` instead of `react-router-dom`.

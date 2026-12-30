@@ -2,6 +2,9 @@
   "name": "mitre-kql-explorer",
   "private": true,
   "version": "0.3.0",
+  "engines": {
+    "node": "24.x"
+  },
   "license": "MIT",
   "type": "module",
   "workspaces": [
@@ -31,7 +34,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.15.0",
-    "@types/node": "^20.19.37",
+    "@types/node": "^24.19.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
