@@ -1,4 +1,14 @@
 # .github/workflows/drift-check.yml
+#
+# Two kinds of finding:
+#   - hard: data the site ships is inconsistent (mirror, pinned bundle, mappings,
+#     scenarios). Goes to drift-hard.log. The run fails, on a pull request as on
+#     the schedule.
+#   - note: repository upkeep that breaks nothing (stray files, unwired scripts).
+#     Goes to drift-note.log. Never fails the run.
+# On the schedule, every finding that no open drift issue lists yet goes into one
+# new issue. A long-standing note therefore cannot hide a new finding, and a
+# finding that stays does not open an issue per week.
 name: drift-check
 on:
   schedule:
@@ -14,10 +24,10 @@ jobs:
   mechanical-drift:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci
 
       # 1. Mirror-Konsistenz (Open Point: kql_mappings doppelt)
@@ -25,20 +35,20 @@ jobs:
         run: |
           diff <(jq -S . public/data/kql_mappings.json) \
                <(jq -S . data/kql_mappings.json) \
-            || echo "DRIFT::mirror::kql_mappings.json public vs data divergiert" >> drift.log
+            || echo "DRIFT::mirror::kql_mappings.json public vs data divergiert" >> drift-hard.log
 
       # 2. STIX-Manifest-Pin vs. Upstream-Release: lives in mitre-drift-check.yml
       #    (reads mitreAttackVersion, one idempotent issue per upstream version).
       #    The copy that stood here read a `.version` field the manifest never had
       #    and therefore reported drift on every run.
 
-      # 3. Verwaiste Artefakte (Open Point #7, #8)
+      # 3. Verwaiste Artefakte (Open Point #7, #8). Notes, not failures.
       - name: Orphan artifacts
         run: |
           git ls-files '*.DS_Store' | grep . \
-            && echo "DRIFT::hygiene::.DS_Store getrackt" >> drift.log || true
+            && echo "DRIFT::hygiene::.DS_Store getrackt" >> drift-note.log || true
           grep -rq "generate_kql_imports" package.json \
-            || echo "DRIFT::scripts::generate_kql_imports.py nicht in npm/CI" >> drift.log
+            || echo "DRIFT::scripts::generate_kql_imports.py nicht in npm/CI" >> drift-note.log
 
       # 4. Bundle-Pin, Mappings und Szenarien gegen das gepinnte STIX-Bundle.
       #    Das Bundle ist gitignored: erst laden, dann prüft das Skript den SHA-256
@@ -46,17 +56,19 @@ jobs:
       - name: Fetch pinned STIX bundle
         run: |
           URL=$(jq -r '.downloadUrl' data/mitre-manifest.json)
-          curl -fsSL "$URL" -o data/enterprise-attack.json \
-            || echo "DRIFT::bundle::download failed for $URL" >> drift.log
+          curl -fsSL --retry 3 "$URL" -o data/enterprise-attack.json \
+            || echo "DRIFT::bundle::download failed for $URL" >> drift-hard.log
 
       - name: Bundle, mapping and scenario guard
-        run: npx tsx scripts/check-mitre-bundle.ts || echo "DRIFT::tactic::check-mitre-bundle failed" >> drift.log
+        run: npx tsx scripts/check-mitre-bundle.ts || echo "DRIFT::tactic::check-mitre-bundle failed" >> drift-hard.log
 
-      # 5. Issue erzeugen falls Findings (nur auf cron, nicht auf PR)
+      # 5. Issue für Befunde, die noch in keinem offenen Drift-Issue stehen
+      #    (nur auf cron, nicht auf PR).
       - name: Raise issue
         if: github.event_name == 'schedule'
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
+          cat drift-hard.log drift-note.log > drift.log 2>/dev/null || true
           [ -s drift.log ] || exit 0
           cat drift.log
 
@@ -66,13 +78,25 @@ jobs:
           gh label create maintenance --color "C5DEF5" \
             --description "Repository upkeep" 2>/dev/null || true
 
-          # Ein offenes Issue reicht: chronische Befunde erzeugen kein Issue pro Woche.
-          EXISTING=$(gh issue list --label drift --state open --json number --jq '.[0].number // empty')
-          if [ -n "$EXISTING" ]; then
-            echo "Drift issue already open: #$EXISTING, skipping"
+          # Bekannt ist ein Befund, wenn seine Zeile in einem offenen Drift-Issue
+          # steht. Nur was dort fehlt, öffnet ein Issue: chronische Befunde erzeugen
+          # kein Issue pro Woche, und sie verdecken keinen neuen.
+          gh issue list --label drift --state open --limit 100 \
+            --json body --jq '.[].body' | tr -d '\r' > known.txt
+          grep -vxFf known.txt drift.log > new.log || true
+          if [ ! -s new.log ]; then
+            echo "Every finding is already listed in an open drift issue, skipping"
             exit 0
           fi
 
-          BODY=$(printf '## Mechanical drift\n\n```\n%s\n```\n\n_Routine `drift-audit`: semantischer Abgleich fällig._' "$(cat drift.log)")
+          BODY=$(printf '## Mechanical drift\n\n```\n%s\n```\n\n_Routine `drift-audit`: semantischer Abgleich fällig._' "$(cat new.log)")
           gh issue create --title "Drift detected $(date +%F)" \
             --label "drift,maintenance" --body "$BODY"
+
+      # 6. Harte Befunde lassen den Lauf scheitern, am PR wie im Wochenlauf.
+      - name: Fail on hard findings
+        run: |
+          [ -s drift-hard.log ] || { echo "No hard finding"; exit 0; }
+          echo "Hard findings:"
+          cat drift-hard.log
+          exit 1
